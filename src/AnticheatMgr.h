@@ -36,6 +36,7 @@
 
 class Player;
 class AnticheatData;
+struct MoveFrameCtx;
 
 enum ReportTypes : uint8
 {
@@ -116,19 +117,19 @@ class AnticheatMgr
         [[nodiscard]] uint32 GetSaveReportsTime() const { return m_saveReportsTime; }
 
 private:
-        void SpeedHackDetection(Player* player, AnticheatData& data, MovementInfo const& movementInfo, uint32 opcode, bool canTeleport, uint32 nowMs);
-        void FlyHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data);
-        void JumpHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, bool moved2d);
-        void TeleportPlaneHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, uint8 liquidStatus, bool moved2d);
-        void ClimbHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, bool canTeleport);
-        void TeleportHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint32 nowMs);
-        void IgnoreControlHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, bool canTeleport, uint32 nowMs);
-        void GravityHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data);
-        void WalkOnWaterHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint8 liquidStatus, bool moved2d);
-        void ZAxisHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint8 liquidStatus, bool moved2d);
-        void AntiSwimHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, uint8 liquidStatus);
-        void AntiKnockBackHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint32 nowMs);
-        void NoFallDamageDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint8 liquidStatus);
+        void SpeedHackDetection(Player* player, AnticheatData& data, MovementInfo const& movementInfo, uint32 opcode, MoveFrameCtx& ctx);
+        void FlyHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, MoveFrameCtx& ctx);
+        void JumpHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, MoveFrameCtx& ctx);
+        void TeleportPlaneHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, MoveFrameCtx& ctx);
+        void ClimbHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, MoveFrameCtx& ctx);
+        void TeleportHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, MoveFrameCtx& ctx);
+        void IgnoreControlHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, MoveFrameCtx& ctx);
+        void GravityHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, MoveFrameCtx& ctx);
+        void WalkOnWaterHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, MoveFrameCtx& ctx);
+        void ZAxisHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, MoveFrameCtx& ctx);
+        void AntiSwimHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, MoveFrameCtx& ctx);
+        void AntiKnockBackHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, MoveFrameCtx& ctx);
+        void NoFallDamageDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, MoveFrameCtx& ctx);
         void BGreport(Player* player, MovementInfo const& movementInfo, AnticheatData& data);
         void BGStartExploit(Player* player, MovementInfo const& movementInfo, AnticheatData& data);
         void BuildReport(Player* player, ReportTypes reportType, std::string const& detail = "", AnticheatData* dataPtr = nullptr);
