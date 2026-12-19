@@ -33,8 +33,7 @@
 #include "GameTime.h"
 #include "WorldSessionMgr.h"
 
-Seconds resetTime = 0s;
-Seconds lastIterationPlayer = GameTime::GetUptime() + 30s; //TODO: change 30 secs static to a configurable option
+Seconds lastIterationPlayer = 0s;
 
 class AnticheatPlayerScript : public PlayerScript
 {
@@ -104,14 +103,6 @@ public:
 
     void OnUpdate(uint32 /* diff */) override // unusued parameter
     {
-        if (GameTime::GetGameTime() > resetTime)
-        {
-            LOG_INFO("module", "Anticheat: Resetting daily report states.");
-            sAnticheatMgr->ResetDailyReportStates();
-            UpdateReportResetTime();
-            LOG_INFO("module", "Anticheat: Next daily report reset: {}", Acore::Time::TimeToHumanReadable(resetTime));
-        }
-
         if (GameTime::GetUptime() > lastIterationPlayer)
         {
             lastIterationPlayer = GameTime::GetUptime() + Seconds(sAnticheatMgr->GetSaveReportsTime());
@@ -128,15 +119,12 @@ public:
         }
     }
 
-    void OnAfterConfigLoad(bool /* reload */) override // unusued parameter
+    void OnAfterConfigLoad(bool reload) override
     {
         sAnticheatMgr->LoadConfig(); //  执行新加的配置初始化
+        if (!reload)
+            lastIterationPlayer = GameTime::GetUptime() + Seconds(sAnticheatMgr->GetSaveReportsTime());
         LOG_INFO("module", "AnticheatModule Loaded.");
-    }
-
-    void UpdateReportResetTime()
-    {
-        resetTime = Seconds(Acore::Time::GetNextTimeWithDayAndHour(-1, 6));
     }
 };
 

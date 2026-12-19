@@ -66,9 +66,6 @@ public:
     void SetTempReportsTimer(uint32 time, uint8 type);
     uint32 GetTempReportsTimer(uint8 type);
 
-    void SetDailyReportState(bool b);
-    bool GetDailyReportState();
-
     [[nodiscard]] bool GetJustUsedMovementSpell() const { return justUsedMovementSpell; }
     void SetJustUsedMovementSpell(bool value) { justUsedMovementSpell = value; }
 
@@ -126,7 +123,6 @@ private:
     uint32 creationTime;
     uint32 tempReports[MAX_REPORT_TYPES];
     uint32 tempReportsTimer[MAX_REPORT_TYPES];
-    bool hasDailyReport;
     bool justUsedMovementSpell;
     uint32 kickCount = 0;
     uint32 jailCount = 0;

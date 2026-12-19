@@ -95,7 +95,6 @@ class AnticheatMgr
         void AnticheatGlobalCommand(ChatHandler* handler);
         void AnticheatDeleteCommand(ObjectGuid guid);
         void AnticheatPurgeCommand(ChatHandler* handler);
-        void ResetDailyReportStates();
 
         // 增加配置文件读取,将LoadConfig()函数放在public中,因为AnticheatScripts.cpp中需要访问
         void LoadConfig();
@@ -148,8 +147,7 @@ private:
         bool m_enabled = true;
         bool m_enabledOnGmAccounts = false;
         bool m_loginMessage = true;
-        uint32 m_saveReportsTime = 60;
-        uint32 m_maxReportsForDailyReport = 70;
+        uint32 m_saveReportsTime = 601;
         bool m_detectSpeedHack = true;
         bool m_detectFlyHack = true;
         bool m_stricterFlyHackCheck = false;
@@ -168,11 +166,11 @@ private:
         bool m_detectBGStartHack = true;
         float m_speedAllowedMultiplier = 1.08f;
         uint32 m_reportsForKick = 30;
-        bool m_announceKick = false;
+        bool m_announceKick = true;
         uint32 m_reportsForJail = 50;
-        bool m_announceJail = false;
+        bool m_announceJail = true;
         uint32 m_reportsForBan = 70;
-        bool m_announceBan = false;
+        bool m_announceBan = true;
         uint32 m_alertFrequencies[OP_ACK_HACK_REPORT] = { 5, 5, 5, 5, 1, 5, 1, 5, 5, 5, 5, 1, 1 };
 };
 

@@ -26,17 +26,10 @@ Anticheat.EnabledOnGmAccounts = 0
 Anticheat.LoginMessage = 0
 
 #     Anticheat.SaveReportsTime
-#       说明: 定时保存违规统计到数据库的间隔时间（秒）
-#       默认: 60
+#       说明: 定时保存违规统计到数据库的间隔时间（秒，默认取质数以错开其他整十分钟任务）
+#       默认: 601
 
-Anticheat.SaveReportsTime = 60
-
-#     Anticheat.MaxReportsForDailyReport
-#       说明: 玩家累计违规达到多少次时立即写入每日记录表 daily_players_reports
-#             （注：有违规记录的玩家下线和定时保存时也会自动写入该表以实现跨重登累计）
-#       默认: 70
-
-Anticheat.MaxReportsForDailyReport = 70
+Anticheat.SaveReportsTime = 601
 
 #
 ###################################################################################################
@@ -69,12 +62,12 @@ Anticheat.ReportsForBan = 70
 #     Anticheat.AnnounceKick / AnnounceJail / AnnounceBan
 #       说明: 自动踢出、监禁、封禁时是否发送全服公告。
 #             开启某项全服公告后，不再额外给 GM 发送重复的屏幕中央提示。
-#       默认: 0 - (禁用)
-#             1 - (启用)
+#       默认: 1 - (启用)
+#             0 - (禁用)
 
-Anticheat.AnnounceKick = 0
-Anticheat.AnnounceJail = 0
-Anticheat.AnnounceBan = 0
+Anticheat.AnnounceKick = 1
+Anticheat.AnnounceJail = 1
+Anticheat.AnnounceBan = 1
 
 #
 ###################################################################################################

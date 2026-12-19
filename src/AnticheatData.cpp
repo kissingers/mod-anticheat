@@ -37,7 +37,6 @@ AnticheatData::AnticheatData()
     }
     average = 0.0f;
     creationTime = 0;
-    hasDailyReport = false;
     justUsedMovementSpell = false;
 }
 
@@ -50,16 +49,6 @@ void AnticheatData::SetLastInformations(MovementInfo const& movementInfo, uint32
     SetLastMovementInfo(movementInfo);
     SetLastOpcode(opcode);
     SetLastMapId(mapId);
-}
-
-void AnticheatData::SetDailyReportState(bool b)
-{
-    hasDailyReport = b;
-}
-
-bool AnticheatData::GetDailyReportState()
-{
-    return hasDailyReport;
 }
 
 void AnticheatData::SetLastOpcode(uint32 opcode)

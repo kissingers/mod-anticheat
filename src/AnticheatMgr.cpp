@@ -1145,7 +1145,6 @@ void AnticheatMgr::HandlePlayerLogin(Player* player)
         data.SetJailCount(jailCount);
         data.SetBanCount(banCount);
         data.SetCreationTime(fields[17].Get<uint32>());
-        data.SetDailyReportState(true);
         data.isDirty = false;
 
         if (HasAnyReports(data))
@@ -1340,12 +1339,6 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
         data.SetAverage(float(data.GetTotalReports()) / float(diffTime));
 
     uint32 const totalReports = data.GetTotalReports();
-    if (m_maxReportsForDailyReport < totalReports && !data.GetDailyReportState())
-    {
-        SavePlayerDataDaily(player);
-        data.SetDailyReportState(true);
-    }
-
     BuildAndSendReportToIngameGameMasters(player, data, reportType, optMovementInfo, speedRate, clientSpeedRate, extraInfo);
 
     // Independent repeating milestones (each triggers every N cumulative reports; 0 = disabled).
@@ -1410,8 +1403,6 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
         data.SetKickCount(kickCount);
         data.SetJailCount(jailCount);
         data.SetBanCount(banCount);
-        data.SetDailyReportState(true);
-        SavePlayerDataDaily(player);
         SavePlayerData(player);
 
         if (needJailFirst)
@@ -1447,8 +1438,6 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
 
         data.SetKickCount(kickCount);
         data.SetJailCount(jailCount);
-        data.SetDailyReportState(true);
-        SavePlayerDataDaily(player);
         SavePlayerData(player);
 
         applyJail();
@@ -1457,8 +1446,6 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
     {
         kickCount = std::max(kickCount + 1, totalReports / m_reportsForKick);
         data.SetKickCount(kickCount);
-        data.SetDailyReportState(true);
-        SavePlayerDataDaily(player);
         SavePlayerData(player);
 
         LOG_INFO("anticheat.module", "AnticheatMgr:: Reports reached assigned threshhold and counteracted by kicking player {} ({}) (total: {}, kick #{})", player->GetName(), player->GetGUID().ToString(), totalReports, kickCount);
@@ -1530,7 +1517,6 @@ void AnticheatMgr::AnticheatDeleteCommand(ObjectGuid guid)
         data.SetKickCount(0);
         data.SetJailCount(0);
         data.SetBanCount(0);
-        data.SetDailyReportState(false);
         data.isDirty = false;
         for (uint8 i = 0; i < MAX_REPORT_TYPES; i++)
         {
@@ -1560,7 +1546,6 @@ void AnticheatMgr::AnticheatPurgeCommand(ChatHandler* /*handler*/)
     CharacterDatabase.Execute("TRUNCATE TABLE `daily_players_reports`;");
     for (auto& [k, data] : m_Players)
     {
-        data.SetDailyReportState(false);
         data.isDirty = false;
         data.SetTotalReports(0);
         data.SetAverage(0);
@@ -1577,20 +1562,13 @@ void AnticheatMgr::AnticheatPurgeCommand(ChatHandler* /*handler*/)
     }
 }
 
-void AnticheatMgr::ResetDailyReportStates()
-{
-    for (auto& [k, data] : m_Players)
-        data.SetDailyReportState(false);
-}
-
 //读取配置文件中的免疫法术ID列表，并解析为整数ID存储在对应的向量中
 void AnticheatMgr::LoadConfig()
 {
     m_enabled = sConfigMgr->GetOption<bool>("Anticheat.Enabled", true);
     m_enabledOnGmAccounts = sConfigMgr->GetOption<bool>("Anticheat.EnabledOnGmAccounts", false);
     m_loginMessage = sConfigMgr->GetOption<bool>("Anticheat.LoginMessage", true);
-    m_saveReportsTime = sConfigMgr->GetOption<uint32>("Anticheat.SaveReportsTime", 60);
-    m_maxReportsForDailyReport = sConfigMgr->GetOption<uint32>("Anticheat.MaxReportsForDailyReport", 70);
+    m_saveReportsTime = sConfigMgr->GetOption<uint32>("Anticheat.SaveReportsTime", 601);
     m_detectSpeedHack = sConfigMgr->GetOption<bool>("Anticheat.DetectSpeedHack", true);
     m_detectFlyHack = sConfigMgr->GetOption<bool>("Anticheat.DetectFlyHack", true);
     m_stricterFlyHackCheck = sConfigMgr->GetOption<bool>("Anticheat.StricterFlyHackCheck", false);
@@ -1627,11 +1605,11 @@ void AnticheatMgr::LoadConfig()
     m_speedAllowedMultiplier = 1.0f + (baseMarginPct + tolerancePct) * 0.01f;
 
     m_reportsForKick = sConfigMgr->GetOption<uint32>("Anticheat.ReportsForKick", 30);
-    m_announceKick = sConfigMgr->GetOption<bool>("Anticheat.AnnounceKick", false);
+    m_announceKick = sConfigMgr->GetOption<bool>("Anticheat.AnnounceKick", true);
     m_reportsForJail = sConfigMgr->GetOption<uint32>("Anticheat.ReportsForJail", 50);
-    m_announceJail = sConfigMgr->GetOption<bool>("Anticheat.AnnounceJail", false);
+    m_announceJail = sConfigMgr->GetOption<bool>("Anticheat.AnnounceJail", true);
     m_reportsForBan = sConfigMgr->GetOption<uint32>("Anticheat.ReportsForBan", 70);
-    m_announceBan = sConfigMgr->GetOption<bool>("Anticheat.AnnounceBan", false);
+    m_announceBan = sConfigMgr->GetOption<bool>("Anticheat.AnnounceBan", true);
 
     ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptSpeedAuraIDs", ""), m_exemptSpeedAuraIds);
     ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptFlyAuraIDs", ""), m_exemptFlyAuraIds);
