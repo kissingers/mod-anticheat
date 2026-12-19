@@ -139,12 +139,10 @@ private:
         [[nodiscard]] uint32 GetAlertFrequencyConfigFromReportType(ReportTypes reportType) const;
         void BuildAndSendReportToIngameGameMasters(Player* player, AnticheatData const& data, ReportTypes reportType, Optional<MovementInfo> const& optMovementInfo, float speedRate = 0.0f, float clientSpeedRate = 0.0f, std::string const& extraInfo = "");
 
-        [[nodiscard]] uint32 GetTeleportSkillCooldownDurationInMS(Player* player) const;
-        [[nodiscard]] float GetTeleportSkillDistanceInYards(Player* player) const;
         [[nodiscard]] bool IsOnValidTransport(Player* player, MovementInfo const& movementInfo) const;
 
         // Cached configuration (refreshed in LoadConfig)
-        bool m_enabled = true;
+        bool m_enabled = false;
         bool m_enabledOnGmAccounts = false;
         bool m_loginMessage = true;
         uint32 m_saveReportsTime = 601;
@@ -152,7 +150,7 @@ private:
         bool m_detectFlyHack = true;
         bool m_stricterFlyHackCheck = false;
         bool m_detectJumpHack = true;
-        bool m_stricterDetectJumpHack = true;
+        bool m_stricterDetectJumpHack = false;
         bool m_detectTelePlaneHack = true;
         bool m_detectClimbHack = true;
         bool m_detectTelePortHack = true;
@@ -164,7 +162,7 @@ private:
         bool m_antiKnockBack = true;
         bool m_noFallDamage = true;
         bool m_detectBGStartHack = true;
-        float m_speedAllowedMultiplier = 1.08f;
+        float m_speedAllowedMultiplier = 1.04f;
         uint32 m_reportsForKick = 30;
         bool m_announceKick = true;
         uint32 m_reportsForJail = 50;

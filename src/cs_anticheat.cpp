@@ -27,7 +27,6 @@
 #include "ObjectMgr.h"
 #include "Chat.h"
 #include "AnticheatMgr.h"
-#include "Configuration/Config.h"
 #include "Player.h"
 #include "SpellAuras.h"
 #include "DatabaseEnv.h"
@@ -89,7 +88,7 @@ public:
 
     static bool HandleAnticheatWarnCommand(ChatHandler* handler, Optional<PlayerIdentifier> player)
     {
-        if (!sConfigMgr->GetOption<bool>("Anticheat.Enabled", 0))
+        if (!sAnticheatMgr->IsEnabled())
             return false;
 
         player = TrySolvePlayer(handler, player);
@@ -102,7 +101,7 @@ public:
 
     static bool HandleAnticheatJailCommand(ChatHandler* handler, Optional<PlayerIdentifier> player)
     {
-        if (!sConfigMgr->GetOption<bool>("Anticheat.Enabled", 0))
+        if (!sAnticheatMgr->IsEnabled())
             return false;
 
         player = TrySolvePlayer(handler, player);
@@ -144,7 +143,7 @@ public:
 
     static bool HandleAnticheatParoleCommand(ChatHandler* handler, Optional<PlayerIdentifier> player)
     {
-        if (!sConfigMgr->GetOption<bool>("Anticheat.Enabled", 0))
+        if (!sAnticheatMgr->IsEnabled())
             return false;
 
         player = TrySolvePlayer(handler, player);
@@ -175,7 +174,7 @@ public:
 
     static bool HandleAntiCheatDeleteCommand(ChatHandler* handler, Optional<PlayerIdentifier> player)
     {
-        if (!sConfigMgr->GetOption<bool>("Anticheat.Enabled", 0))
+        if (!sAnticheatMgr->IsEnabled())
             return false;
 
         player = TrySolvePlayer(handler, player);
@@ -189,7 +188,7 @@ public:
 
     static bool HandleAntiCheatPlayerCommand(ChatHandler* handler, Optional<PlayerIdentifier> player)
     {
-        if (!sConfigMgr->GetOption<bool>("Anticheat.Enabled", 0))
+        if (!sAnticheatMgr->IsEnabled())
             return false;
 
         player = TrySolvePlayer(handler, player);
@@ -338,7 +337,7 @@ public:
 
     static bool HandleAntiCheatGlobalCommand(ChatHandler* handler)
     {
-        if (!sConfigMgr->GetOption<bool>("Anticheat.Enabled", 0))
+        if (!sAnticheatMgr->IsEnabled())
         {
             handler->PSendSysMessage("The Anticheat System is disabled.");
             return true;

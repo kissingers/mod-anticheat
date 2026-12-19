@@ -67,17 +67,46 @@ static bool HasAnyReports(AnticheatData const& data)
     return data.GetTotalReports() > 0 || data.GetKickCount() > 0 || data.GetJailCount() > 0 || data.GetBanCount() > 0;
 }
 
+static void SaveReportRow(char const* tableName, uint32 guidLow, AnticheatData const& playerData)
+{
+    uint64 const escalationState = PackEscalationState(playerData.GetKickCount(), playerData.GetJailCount(), playerData.GetBanCount());
+    // Reuse existing counter_measures_reports column (no DB schema change) to persist Kick/Jail/Ban counts across relogs/restarts.
+    //                                                    1       2         3            4           5            6                 7                     8             9               10              11                   12           13              14               15                     16                     17                 18                         19
+    CharacterDatabase.Execute("REPLACE INTO {} (guid,average,total_reports,speed_reports,fly_reports,jump_reports,waterwalk_reports,teleportplane_reports,climb_reports,teleport_reports,ignorecontrol_reports,zaxis_reports,antiswim_reports,gravity_reports,antiknockback_reports,no_fall_damage_reports,op_ack_hack_reports,counter_measures_reports,creation_time) VALUES ({},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{});",
+        tableName, guidLow, playerData.GetAverage(), playerData.GetTotalReports(),
+        playerData.GetTypeReports(SPEED_HACK_REPORT), playerData.GetTypeReports(FLY_HACK_REPORT),
+        playerData.GetTypeReports(JUMP_HACK_REPORT), playerData.GetTypeReports(WALK_WATER_HACK_REPORT),
+        playerData.GetTypeReports(TELEPORT_PLANE_HACK_REPORT), playerData.GetTypeReports(CLIMB_HACK_REPORT),
+        playerData.GetTypeReports(TELEPORT_HACK_REPORT), playerData.GetTypeReports(IGNORE_CONTROL_REPORT),
+        playerData.GetTypeReports(ZAXIS_HACK_REPORT), playerData.GetTypeReports(ANTISWIM_HACK_REPORT),
+        playerData.GetTypeReports(GRAVITY_HACK_REPORT), playerData.GetTypeReports(ANTIKNOCK_BACK_HACK_REPORT),
+        playerData.GetTypeReports(NO_FALL_DAMAGE_HACK_REPORT), playerData.GetTypeReports(OP_ACK_HACK_REPORT),
+        escalationState, playerData.GetCreationTime());
+}
+
+static void ResetReportData(AnticheatData& data)
+{
+    data.SetTotalReports(0);
+    data.SetAverage(0);
+    data.SetCreationTime(0);
+    data.SetKickCount(0);
+    data.SetJailCount(0);
+    data.SetBanCount(0);
+    data.isDirty = false;
+    for (uint8 i = 0; i < MAX_REPORT_TYPES; i++)
+    {
+        data.SetTempReports(0, i);
+        data.SetTempReportsTimer(0, i);
+        data.SetTypeReports(i, 0);
+    }
+}
+
 enum Spells : uint32
 {
-    BLINK_COOLDOWN_REDUCTION = 23025,       // Reduces Blink cooldown by 2 seconds.
-    GLYPH_OF_BLINK = 56365,                 // Increases Blink distance by 5 yards.
-    FILTHY_TRICKS_RANK_1 = 58414,           // Reduces Shadowstep cooldown by 5 seconds.
-    FILTHY_TRICKS_RANK_2 = 58415,           // Reduces Shadowstep cooldown by 10 seconds.
     SHACKLES = 38505,
     LFG_SPELL_DUNGEON_DESERTER = 71041,
     BG_SPELL_DESERTER = 26013,
-    SILENCED = 23207,
-    RESURRECTION_SICKNESS = 15007
+    SILENCED = 23207
 };
 
 AnticheatMgr::AnticheatMgr()
@@ -263,42 +292,6 @@ void AnticheatMgr::BuildAndSendReportToIngameGameMasters(Player* player, Antiche
                     chat.PSendSysMessage("{} 命中反外挂类型 {} 第{}次(累计{}) 延迟: {}ms 服务端限速 {:.2f} 玩家速度 {:.2f}{}", chat.playerLink(playerName), reportName, counter, totalReports, latency, speedRate, clientSpeedRate, extraInfo);
                 });
         }
-    }
-}
-
-uint32 AnticheatMgr::GetTeleportSkillCooldownDurationInMS(Player* player) const
-{
-    switch (player->getClass())
-    {
-        case CLASS_ROGUE:
-            if (player->HasAura(FILTHY_TRICKS_RANK_2))
-                return 20000u;
-            else if (player->HasAura(FILTHY_TRICKS_RANK_1))
-                return 25000u;
-            return 30000u;
-        case CLASS_MAGE:
-            if (player->HasAura(BLINK_COOLDOWN_REDUCTION)) // Bonus from Vanilla/Early TBC pvp gear.
-                return 13000u;
-            return 15000u;
-        default:
-            return 0u;
-    }
-}
-
-float AnticheatMgr::GetTeleportSkillDistanceInYards(Player* player) const
-{
-    switch (player->getClass())
-    {
-        case CLASS_ROGUE: // The rogue's teleport spell is Shadowstep.
-            return 25.0f; // Synful-Syn: Help needed! At least, 25 yards adjustment is better than nothing!
-            // The spell can be casted at a maximum of 25 yards from the middle of the ennemy and teleports the player a short distance behind the target which might be over 25 yards, especially when the target is facing the rogue.
-            // Using Shadowstep on Onyxia at as far as I could moved me by 44 yards. Doing it on a blood elf in duel moved me 29 yards.
-        case CLASS_MAGE: // The mage's teleport spell is Blink.
-            if (player->HasAura(GLYPH_OF_BLINK))
-                return 25.1f; // Includes a 0.1 miscalculation margin.
-            return 20.1f; // Includes a 0.1 miscalculation margin.
-        default:
-            return 0.0f;
     }
 }
 
@@ -1250,22 +1243,19 @@ bool AnticheatMgr::SavePlayerData(Player* player, bool onlyIfDirty)
         return false;
 
     playerData.isDirty = false;
-    uint64 const escalationState = PackEscalationState(playerData.GetKickCount(), playerData.GetJailCount(), playerData.GetBanCount());
-    //                                                               1       2         3            4           5            6                 7                     8             9               10              11                   12           13              14               15                     16                     17                 18                         19
-    CharacterDatabase.Execute("REPLACE INTO players_reports_status (guid,average,total_reports,speed_reports,fly_reports,jump_reports,waterwalk_reports,teleportplane_reports,climb_reports,teleport_reports,ignorecontrol_reports,zaxis_reports,antiswim_reports,gravity_reports,antiknockback_reports,no_fall_damage_reports,op_ack_hack_reports,counter_measures_reports,creation_time) VALUES ({},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{});", player->GetGUID().GetCounter(), playerData.GetAverage(), playerData.GetTotalReports(), playerData.GetTypeReports(SPEED_HACK_REPORT), playerData.GetTypeReports(FLY_HACK_REPORT), playerData.GetTypeReports(JUMP_HACK_REPORT), playerData.GetTypeReports(WALK_WATER_HACK_REPORT), playerData.GetTypeReports(TELEPORT_PLANE_HACK_REPORT), playerData.GetTypeReports(CLIMB_HACK_REPORT), playerData.GetTypeReports(TELEPORT_HACK_REPORT), playerData.GetTypeReports(IGNORE_CONTROL_REPORT), playerData.GetTypeReports(ZAXIS_HACK_REPORT), playerData.GetTypeReports(ANTISWIM_HACK_REPORT), playerData.GetTypeReports(GRAVITY_HACK_REPORT), playerData.GetTypeReports(ANTIKNOCK_BACK_HACK_REPORT), playerData.GetTypeReports(NO_FALL_DAMAGE_HACK_REPORT), playerData.GetTypeReports(OP_ACK_HACK_REPORT), escalationState, playerData.GetCreationTime());
+    uint32 const guidLow = player->GetGUID().GetCounter();
+    SaveReportRow("players_reports_status", guidLow, playerData);
 
     if (HasAnyReports(playerData))
-        SavePlayerDataDaily(player);
+        SaveReportRow("daily_players_reports", guidLow, playerData);
     return true;
 }
 
 void AnticheatMgr::SavePlayerDataDaily(Player* player)
 {
-    AnticheatData const& playerData = m_Players[player->GetGUID()];
-    uint64 const escalationState = PackEscalationState(playerData.GetKickCount(), playerData.GetJailCount(), playerData.GetBanCount());
-    // Reuse existing counter_measures_reports column (no DB schema change) to persist Kick/Jail/Ban counts across relogs/restarts.
-    //                                                               1       2         3            4           5            6                 7                     8             9               10              11                   12           13              14               15                     16                     17                 18                         19
-    CharacterDatabase.Execute("REPLACE INTO daily_players_reports (guid,average,total_reports,speed_reports,fly_reports,jump_reports,waterwalk_reports,teleportplane_reports,climb_reports,teleport_reports,ignorecontrol_reports,zaxis_reports,antiswim_reports,gravity_reports,antiknockback_reports,no_fall_damage_reports,op_ack_hack_reports,counter_measures_reports,creation_time) VALUES ({},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{});", player->GetGUID().GetCounter(), playerData.GetAverage(), playerData.GetTotalReports(), playerData.GetTypeReports(SPEED_HACK_REPORT), playerData.GetTypeReports(FLY_HACK_REPORT), playerData.GetTypeReports(JUMP_HACK_REPORT), playerData.GetTypeReports(WALK_WATER_HACK_REPORT), playerData.GetTypeReports(TELEPORT_PLANE_HACK_REPORT), playerData.GetTypeReports(CLIMB_HACK_REPORT), playerData.GetTypeReports(TELEPORT_HACK_REPORT), playerData.GetTypeReports(IGNORE_CONTROL_REPORT), playerData.GetTypeReports(ZAXIS_HACK_REPORT), playerData.GetTypeReports(ANTISWIM_HACK_REPORT), playerData.GetTypeReports(GRAVITY_HACK_REPORT), playerData.GetTypeReports(ANTIKNOCK_BACK_HACK_REPORT), playerData.GetTypeReports(NO_FALL_DAMAGE_HACK_REPORT), playerData.GetTypeReports(OP_ACK_HACK_REPORT), escalationState, playerData.GetCreationTime());
+    auto it = m_Players.find(player->GetGUID());
+    if (it != m_Players.end())
+        SaveReportRow("daily_players_reports", player->GetGUID().GetCounter(), it->second);
 }
 uint32 AnticheatMgr::GetTotalReports(ObjectGuid guid)
 {
@@ -1476,10 +1466,7 @@ void AnticheatMgr::AnticheatGlobalCommand(ChatHandler* handler)
     for (WorldSessionMgr::SessionMap::const_iterator itr = sessionMap.begin(); itr != sessionMap.end(); ++itr)
     {
         if (Player* plr = itr->second->GetPlayer())
-        {
-            sAnticheatMgr->SavePlayerData(plr);
-            sAnticheatMgr->SavePlayerDataDaily(plr);
-        }
+            SavePlayerData(plr, true);
     }
 
     if (QueryResult resultDB = CharacterDatabase.Query("SELECT `guid`, `average`, `total_reports` FROM `players_reports_status` WHERE `total_reports` != 0 ORDER BY `total_reports` DESC LIMIT 3;"))
@@ -1509,33 +1496,18 @@ void AnticheatMgr::AnticheatGlobalCommand(ChatHandler* handler)
 
 void AnticheatMgr::AnticheatDeleteCommand(ObjectGuid guid)
 {
-    auto resetData = [](AnticheatData& data)
-    {
-        data.SetTotalReports(0);
-        data.SetAverage(0);
-        data.SetCreationTime(0);
-        data.SetKickCount(0);
-        data.SetJailCount(0);
-        data.SetBanCount(0);
-        data.isDirty = false;
-        for (uint8 i = 0; i < MAX_REPORT_TYPES; i++)
-        {
-            data.SetTempReports(0, i);
-            data.SetTempReportsTimer(0, i);
-            data.SetTypeReports(i, 0);
-        }
-    };
-
     if (!guid)
     {
         for (auto& [k, data] : m_Players)
-            resetData(data);
+            ResetReportData(data);
         CharacterDatabase.Execute("DELETE FROM `players_reports_status`;");
         CharacterDatabase.Execute("DELETE FROM `daily_players_reports`;");
     }
     else
     {
-        resetData(m_Players[guid]);
+        auto it = m_Players.find(guid);
+        if (it != m_Players.end())
+            ResetReportData(it->second);
         CharacterDatabase.Execute("DELETE FROM `players_reports_status` WHERE `guid` = {};", guid.GetCounter());
         CharacterDatabase.Execute("DELETE FROM `daily_players_reports` WHERE `guid` = {};", guid.GetCounter());
     }
@@ -1545,27 +1517,13 @@ void AnticheatMgr::AnticheatPurgeCommand(ChatHandler* /*handler*/)
 {
     CharacterDatabase.Execute("TRUNCATE TABLE `daily_players_reports`;");
     for (auto& [k, data] : m_Players)
-    {
-        data.isDirty = false;
-        data.SetTotalReports(0);
-        data.SetAverage(0);
-        data.SetCreationTime(0);
-        data.SetKickCount(0);
-        data.SetJailCount(0);
-        data.SetBanCount(0);
-        for (uint8 i = 0; i < MAX_REPORT_TYPES; i++)
-        {
-            data.SetTempReports(0, i);
-            data.SetTempReportsTimer(0, i);
-            data.SetTypeReports(i, 0);
-        }
-    }
+        ResetReportData(data);
 }
 
 //读取配置文件中的免疫法术ID列表，并解析为整数ID存储在对应的向量中
 void AnticheatMgr::LoadConfig()
 {
-    m_enabled = sConfigMgr->GetOption<bool>("Anticheat.Enabled", true);
+    m_enabled = sConfigMgr->GetOption<bool>("Anticheat.Enabled", false);
     m_enabledOnGmAccounts = sConfigMgr->GetOption<bool>("Anticheat.EnabledOnGmAccounts", false);
     m_loginMessage = sConfigMgr->GetOption<bool>("Anticheat.LoginMessage", true);
     m_saveReportsTime = sConfigMgr->GetOption<uint32>("Anticheat.SaveReportsTime", 601);
@@ -1573,7 +1531,7 @@ void AnticheatMgr::LoadConfig()
     m_detectFlyHack = sConfigMgr->GetOption<bool>("Anticheat.DetectFlyHack", true);
     m_stricterFlyHackCheck = sConfigMgr->GetOption<bool>("Anticheat.StricterFlyHackCheck", false);
     m_detectJumpHack = sConfigMgr->GetOption<bool>("Anticheat.DetectJumpHack", true);
-    m_stricterDetectJumpHack = sConfigMgr->GetOption<bool>("Anticheat.StricterDetectJumpHack", true);
+    m_stricterDetectJumpHack = sConfigMgr->GetOption<bool>("Anticheat.StricterDetectJumpHack", false);
     m_detectTelePlaneHack = sConfigMgr->GetOption<bool>("Anticheat.DetectTelePlaneHack", true);
     m_detectClimbHack = sConfigMgr->GetOption<bool>("Anticheat.DetectClimbHack", true);
     m_detectTelePortHack = sConfigMgr->GetOption<bool>("Anticheat.DetectTelePortHack", true);
@@ -1600,9 +1558,8 @@ void AnticheatMgr::LoadConfig()
     m_alertFrequencies[ANTIKNOCK_BACK_HACK_REPORT] = std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.AlertFrequency.Antiknockback", 1));
     m_alertFrequencies[NO_FALL_DAMAGE_HACK_REPORT] = std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.AlertFrequency.NoFallDamage", 1));
 
-    float const tolerancePct = std::max(0.0f, sConfigMgr->GetOption<float>("Anticheat.SpeedLimitTolerance", 0.0f));
-    float const baseMarginPct = std::max(0.0f, sConfigMgr->GetOption<float>("Anticheat.SpeedBaseMarginPct", 8.0f));
-    m_speedAllowedMultiplier = 1.0f + (baseMarginPct + tolerancePct) * 0.01f;
+    float const tolerancePct = std::max(0.0f, sConfigMgr->GetOption<float>("Anticheat.SpeedLimitTolerance", 4.0f));
+    m_speedAllowedMultiplier = 1.0f + tolerancePct * 0.01f;
 
     m_reportsForKick = sConfigMgr->GetOption<uint32>("Anticheat.ReportsForKick", 30);
     m_announceKick = sConfigMgr->GetOption<bool>("Anticheat.AnnounceKick", true);

@@ -5,11 +5,11 @@
 ###################################################################################################
 
 #     Anticheat.Enabled
-#       说明: 反外挂系统总开关
-#       默认: 1 - (启用)
-#             0 - (禁用)
+#       说明: 反外挂系统总开关（默认关闭，需手动改为 1 开启）
+#       默认: 0 - (禁用)
+#             1 - (启用)
 
-Anticheat.Enabled = 1
+Anticheat.Enabled = 0
 
 #     Anticheat.EnabledOnGmAccounts
 #       说明: 是否对 GM 账号启用检测
@@ -20,10 +20,10 @@ Anticheat.EnabledOnGmAccounts = 0
 
 #     Anticheat.LoginMessage
 #       说明: 玩家登录时是否提示"本服务器已启用反外挂模块。"
-#       默认: 0 - (禁用)
-#             1 - (启用)
+#       默认: 1 - (启用)
+#             0 - (禁用)
 
-Anticheat.LoginMessage = 0
+Anticheat.LoginMessage = 1
 
 #     Anticheat.SaveReportsTime
 #       说明: 定时保存违规统计到数据库的间隔时间（秒，默认取质数以错开其他整十分钟任务）
@@ -99,18 +99,12 @@ Anticheat.DetectBGStartHack = 1
 ###################################################################################################
 
 #   --- 加速检测（SpeedHack）---
-#     Anticheat.SpeedBaseMarginPct
-#       说明: 加速检测内置基础容差百分比（用于吸收坡度、浮点精度与网络轻微抖动）。
-#       默认: 8
-
-Anticheat.SpeedBaseMarginPct = 8
-
 #     Anticheat.SpeedLimitTolerance
-#       说明: 在基础容差（Anticheat.SpeedBaseMarginPct）之上额外增加的加速容差百分比。
-#             例如基础容差为 8 且此处设为 5，则允许超出服务端限速 13% 以内。
-#       默认: 0
+#       说明: 允许超出服务端限速的容差百分比（用于吸收坡度、浮点精度与网络轻微抖动）。
+#             例如设为 4 表示允许超出服务端限速 4% 以内。
+#       默认: 4
 
-Anticheat.SpeedLimitTolerance = 0
+Anticheat.SpeedLimitTolerance = 4
 
 #   --- 飞行检测（FlyHack）---
 #     Anticheat.StricterFlyHackCheck
