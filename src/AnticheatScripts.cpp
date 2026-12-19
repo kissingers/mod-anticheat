@@ -42,7 +42,6 @@ public:
     AnticheatPlayerScript() : PlayerScript("AnticheatPlayerScript", {
         PLAYERHOOK_ON_LOGOUT,
         PLAYERHOOK_ON_LOGIN,
-        PLAYERHOOK_ON_UPDATE,
         PLAYERHOOK_ON_SPELL_CAST,
         PLAYERHOOK_ON_BEFORE_TELEPORT,
         PLAYERHOOK_ON_MAP_CHANGED,
@@ -58,20 +57,14 @@ public:
     {
         sAnticheatMgr->HandlePlayerLogin(player);
 
-        if (sConfigMgr->GetOption<bool>("Anticheat.LoginMessage", true))
+        if (sAnticheatMgr->IsLoginMessageEnabled())
             ChatHandler(player->GetSession()).PSendSysMessage("本服务器已启用反外挂模块。");
-    }
-
-    void OnPlayerUpdate(Player* player, uint32 diff) override
-    {
-        if (sAnticheatMgr->IsEnabled() && sConfigMgr->GetOption<bool>("Anticheat.OpAckOrderHack", true))
-            sAnticheatMgr->AckUpdate(player, diff);
     }
 
     // 例外使用白名单内技能导致的误判，遍历配置白名单，命中则给予短时效宽限
     void OnPlayerSpellCast(Player* player, Spell* spell, bool /*skipCheck*/) override
     {
-        if (!sAnticheatMgr->IsEnabled() || !player || !spell || !spell->GetSpellInfo())
+        if (!sAnticheatMgr->IsEnabled() || !sAnticheatMgr->HasExemptCastSpells() || !player || !spell || !spell->GetSpellInfo())
             return;
 
         sAnticheatMgr->HandlePlayerSpellCast(player, spell->GetSpellInfo()->Id);
@@ -114,14 +107,17 @@ public:
 
         if (GameTime::GetUptime() > lastIterationPlayer)
         {
-            lastIterationPlayer = GameTime::GetUptime() + Seconds(sConfigMgr->GetOption<uint32>("Anticheat.SaveReportsTime", 60));
+            lastIterationPlayer = GameTime::GetUptime() + Seconds(sAnticheatMgr->GetSaveReportsTime());
 
-            LOG_INFO("module", "Saving reports for {} players.", sWorldSessionMgr->GetPlayerCount());
-
+            uint32 savedCount = 0;
             WorldSessionMgr::SessionMap const& sessionMap = sWorldSessionMgr->GetAllSessions();
             for (WorldSessionMgr::SessionMap::const_iterator itr = sessionMap.begin(); itr != sessionMap.end(); ++itr)
                 if (Player* plr = itr->second->GetPlayer())
-                    sAnticheatMgr->SavePlayerData(plr);
+                    if (sAnticheatMgr->SavePlayerData(plr, true))
+                        ++savedCount;
+
+            if (savedCount > 0)
+                LOG_INFO("module", "Saving reports for {} updated players.", savedCount);
         }
     }
 

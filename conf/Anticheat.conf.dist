@@ -99,7 +99,6 @@ Anticheat.DetectGravityHack = 1
 Anticheat.AntiKnockBack = 1
 Anticheat.NoFallDamage = 1
 Anticheat.DetectBGStartHack = 1
-Anticheat.OpAckOrderHack = 1
 
 #
 ###################################################################################################
@@ -160,7 +159,6 @@ Anticheat.AlertFrequency.AntiSwim = 5
 Anticheat.AlertFrequency.Gravity = 5
 Anticheat.AlertFrequency.Antiknockback = 1
 Anticheat.AlertFrequency.NoFallDamage = 1
-Anticheat.AlertFrequency.OpAck = 1
 
 #
 ###################################################################################################

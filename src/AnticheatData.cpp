@@ -28,7 +28,6 @@ AnticheatData::AnticheatData()
 {
     lastOpcode = 0;
     lastMapId = 0;
-    lastSpeedRate = 0.0f;
     totalReports = 0;
     for (uint8 i = 0; i < MAX_REPORT_TYPES; i++)
     {
@@ -46,12 +45,11 @@ AnticheatData::~AnticheatData()
 {
 }
 
-void AnticheatData::SetLastInformations(MovementInfo movementInfo, uint32 opcode, uint32 mapId, float speedRate)
+void AnticheatData::SetLastInformations(MovementInfo const& movementInfo, uint32 opcode, uint32 mapId)
 {
     SetLastMovementInfo(movementInfo);
     SetLastOpcode(opcode);
     SetLastMapId(mapId);
-    SetLastSpeedRate(speedRate);
 }
 
 void AnticheatData::SetDailyReportState(bool b)
@@ -85,7 +83,7 @@ const MovementInfo& AnticheatData::GetLastMovementInfo() const
     return lastMovementInfo;
 }
 
-void AnticheatData::SetLastMovementInfo(MovementInfo& moveInfo)
+void AnticheatData::SetLastMovementInfo(MovementInfo const& moveInfo)
 {
     lastMovementInfo = moveInfo;
 }
