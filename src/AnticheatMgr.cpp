@@ -149,7 +149,7 @@ struct MoveFrameCtx
 {
     Player* player;
     uint32 nowMs;
-    uint8 liquidStatus;
+    LiquidStatus liquidStatus;
     bool canTeleport;
     bool moved2d;
 
