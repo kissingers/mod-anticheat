@@ -327,16 +327,6 @@ void AnticheatMgr::StartHackDetection(Player* player, MovementInfo const& moveme
     data.SetLastInformations(movementInfo, opcode, player->GetMapId());
 }
 
-void AnticheatMgr::SendMiddleScreenGMMessage(std::string str)
-{
-    WorldPacket data(SMSG_NOTIFICATION, str.size() + 1);
-    data << str;
-    if (m_alertBroadcastAll)
-        sWorldSessionMgr->SendGlobalMessage(&data);
-    else
-        sWorldSessionMgr->SendGlobalGMMessage(&data);
-}
-
 const char* AnticheatMgr::GetReportNameFromReportType(ReportTypes reportType)
 {
     switch (reportType)
@@ -393,7 +383,6 @@ void AnticheatMgr::BuildAndSendReportToIngameGameMasters(Player* player, Antiche
         const char* reportName = GetReportNameFromReportType(reportType);
         std::string const& playerName = player->GetName();
         uint32 const latency = player->GetSession()->GetLatency();
-        SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + playerName + "|cFF00FFFF] 疑似外挂！类型: " + reportName + " (第" + std::to_string(counter) + "次)");
 
         std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMapId()) + " " + std::to_string(player->GetOrientation());
         LOG_INFO("anticheat.module", "AnticheatMgr:: {} detected player {} ({}) #{} (total: {}) - Latency: {} ms - IP: {}{} - Cheat Flagged At: {}",
@@ -971,8 +960,6 @@ void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo const& mov
     {
         Player* opponent = player->duel->Opponent;
 
-        SendMiddleScreenGMMessage("|cFFFFFC00[决斗告警 |cFF60FF00" + player->GetName() + "|cFF00FFFF] 决斗中疑似瞬移外挂！对手: [|cFF60FF00" + opponent->GetName() + "|cFF00FFFF]");
-
         uint32 latency = player->GetSession()->GetLatency();
         std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMapId()) + " " + std::to_string(player->GetOrientation());
         uint32 latency2 = opponent->GetSession()->GetLatency();
@@ -1224,8 +1211,6 @@ void AnticheatMgr::BGreport(Player* player, MovementInfo const& movementInfo, An
     uint32 const alertFrequency = GetAlertFrequencyConfigFromReportType(TELEPORT_HACK_REPORT);
     if ((counter - 1) % alertFrequency == 0)
     {
-        SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] 战场开始前离开出生点！(第" + std::to_string(counter) + "次)");
-
         uint32 latency = player->GetSession()->GetLatency();
         std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMapId()) + " " + std::to_string(player->GetOrientation());
         LOG_INFO("anticheat.module", "AnticheatMgr:: BG Start Spot Exploit-Hack detected player {} ({}) #{} (total: {}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), counter, totalReports, latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
@@ -1561,18 +1546,16 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, std::stri
 
         if (m_announceJail)
         {
-            std::string plr = player->GetName();
-            std::string tag_colour = "7bbef7";
-            std::string plr_colour = "ff0000";
-            std::ostringstream stream;
-            stream << "|CFF" << plr_colour << "[反外挂]|r|CFF" << tag_colour <<
-                " 玩家 |r|cff" << plr_colour << plr << "|r|cff" << tag_colour <<
-                " 多次触发反外挂检测，已被监禁。|r";
-            sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, stream.str().c_str());
+            std::string msg = "[反外挂] 玩家 " + player->GetName() + " 多次触发反外挂检测，已被监禁。";
+            sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, msg.c_str());
         }
         else
         {
-            SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] 触发反外挂阈值，已自动监禁！");
+            DoToAllGMs([&](Player* p)
+                {
+                    ChatHandler chat(p->GetSession());
+                    chat.PSendSysMessage("{} 触发反外挂阈值，已自动监禁！", chat.playerLink(player->GetName()));
+                });
         }
     };
 
@@ -1601,18 +1584,16 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, std::stri
 
         if (m_announceBan)
         {
-            std::string plr = player->GetName();
-            std::string tag_colour = "7bbef7";
-            std::string plr_colour = "ff0000";
-            std::ostringstream stream;
-            stream << "|CFF" << plr_colour << "[反外挂]|r|CFF" << tag_colour <<
-                " 玩家 |r|cff" << plr_colour << plr << "|r|cff" << tag_colour <<
-                " 多次触发反外挂检测，已被封禁。|r";
-            sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, stream.str().c_str());
+            std::string msg = "[反外挂] 玩家 " + player->GetName() + " 多次触发反外挂检测，已被封禁。";
+            sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, msg.c_str());
         }
         else
         {
-            SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] 触发反外挂阈值，已自动封禁账号！");
+            DoToAllGMs([&](Player* p)
+                {
+                    ChatHandler chat(p->GetSession());
+                    chat.PSendSysMessage("{} 触发反外挂阈值，已自动封禁账号！", chat.playerLink(player->GetName()));
+                });
         }
     }
     else if (reachedJail)
@@ -1638,18 +1619,16 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, std::stri
         player->GetSession()->KickPlayer(true);
         if (m_announceKick)
         {
-            std::string plr = player->GetName();
-            std::string tag_colour = "7bbef7";
-            std::string plr_colour = "ff0000";
-            std::ostringstream stream;
-            stream << "|CFF" << plr_colour << "[反外挂]|r|CFF" << tag_colour <<
-                " 玩家 |r|cff" << plr_colour << plr << "|r|cff" << tag_colour <<
-                " 多次触发反外挂检测，已被踢出游戏。|r";
-            sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, stream.str().c_str());
+            std::string msg = "[反外挂] 玩家 " + player->GetName() + " 多次触发反外挂检测，已被踢出游戏。";
+            sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, msg.c_str());
         }
         else
         {
-            SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] 触发反外挂阈值，已自动踢出！");
+            DoToAllGMs([&](Player* p)
+                {
+                    ChatHandler chat(p->GetSession());
+                    chat.PSendSysMessage("{} 触发反外挂阈值，已自动踢出！", chat.playerLink(player->GetName()));
+                });
         }
     }
 }

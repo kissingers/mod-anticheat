@@ -134,7 +134,6 @@ private:
         void BGStartExploit(Player* player, MovementInfo const& movementInfo, AnticheatData& data);
         void BuildReport(Player* player, ReportTypes reportType, std::string const& detail = "", AnticheatData* dataPtr = nullptr);
         bool MustCheckTempReports(ReportTypes type);
-        void SendMiddleScreenGMMessage(std::string str);
 
         [[nodiscard]] uint32 GetAlertFrequencyConfigFromReportType(ReportTypes reportType) const;
         void BuildAndSendReportToIngameGameMasters(Player* player, AnticheatData const& data, ReportTypes reportType, std::string const& detail);
