@@ -59,7 +59,7 @@ public:
         sAnticheatMgr->HandlePlayerLogin(player);
 
         if (sConfigMgr->GetOption<bool>("Anticheat.LoginMessage", true))
-            ChatHandler(player->GetSession()).PSendSysMessage("This server is running an Anticheat Module.");
+            ChatHandler(player->GetSession()).PSendSysMessage("本服务器已启用反外挂模块。");
     }
 
     void OnPlayerUpdate(Player* player, uint32 diff) override

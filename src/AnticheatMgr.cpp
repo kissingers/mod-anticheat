@@ -36,10 +36,6 @@
 #include "DatabaseEnv.h"
 #include "WorldSessionMgr.h"
 
-std::string modulestring = "anticheat";
-constexpr auto LANG_ANTICHEAT_DUEL = 4;
-constexpr auto LANG_ANTICHEAT_BG_EXPLOIT = 5;
-
 // Time between server sends acknowledgement, and client is actually acknowledged
 constexpr auto ALLOWED_ACK_LAG = 2000;
 constexpr uint64 ESCALATION_MAGIC_SHIFT = 48;
@@ -206,35 +202,35 @@ const char* AnticheatMgr::GetReportNameFromReportType(ReportTypes reportType)
     switch (reportType)
     {
         case SPEED_HACK_REPORT:
-            return "Speed";
+            return "加速";
         case FLY_HACK_REPORT:
-            return "Fly";
+            return "飞行";
         case WALK_WATER_HACK_REPORT:
-            return "Walk On Water";
+            return "水上行走";
         case JUMP_HACK_REPORT:
-            return "Jump";
+            return "连跳";
         case TELEPORT_PLANE_HACK_REPORT:
-            return "Teleport To Plane";
+            return "平面瞬移";
         case CLIMB_HACK_REPORT:
-            return "Climb";
+            return "爬墙";
         case TELEPORT_HACK_REPORT:
-            return "Teleport";
+            return "瞬移";
         case IGNORE_CONTROL_REPORT:
-            return "Ignore Control";
+            return "无视控制";
         case ZAXIS_HACK_REPORT:
-            return "Ignore Z-Axis";
+            return "忽略Z轴";
         case ANTISWIM_HACK_REPORT:
-            return "Anti-Swim";
+            return "反游泳";
         case GRAVITY_HACK_REPORT:
-            return "Gravity";
+            return "反重力";
         case ANTIKNOCK_BACK_HACK_REPORT:
-            return "Anti-Knock Back";
+            return "反击退";
         case NO_FALL_DAMAGE_HACK_REPORT:
-            return "No Fall Damage";
+            return "免摔伤";
         case OP_ACK_HACK_REPORT:
-            return "Op Ack";
+            return "封包ACK异常";
         default:
-            return "Unknown";
+            return "未知";
     }
 }
 
@@ -275,114 +271,42 @@ uint32 AnticheatMgr::GetAlertFrequencyConfigFromReportType(ReportTypes reportTyp
     }
 }
 
-uint32 AnticheatMgr::GetMinimumReportInChatThresholdConfigFromReportType(ReportTypes reportType)
-{
-    switch (reportType)
-    {
-        case SPEED_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.Speed", 50));
-        case FLY_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.Fly", 50));
-        case WALK_WATER_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.WaterWalk", 50));
-        case JUMP_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.Jump", 50));
-        case TELEPORT_PLANE_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.TeleportToPlane", 50));
-        case CLIMB_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.Climb", 50));
-        case TELEPORT_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.Teleport", 1));
-        case IGNORE_CONTROL_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.IgnoreControl", 50));
-        case ZAXIS_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.ZAxis", 50));
-        case ANTISWIM_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.AntiSwim", 50));
-        case GRAVITY_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.Gravity", 50));
-        case ANTIKNOCK_BACK_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.Antiknockback", 50));
-        case NO_FALL_DAMAGE_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.NoFallDamage", 1));
-        case OP_ACK_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Min.OpAck", 1));
-        default:
-            return 1;
-    }
-}
-
-uint32 AnticheatMgr::GetMaximumReportInChatThresholdConfigFromReportType(ReportTypes reportType)
-{
-    switch (reportType)
-    {
-        case SPEED_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.Speed", 60));
-        case FLY_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.Fly", 60));
-        case WALK_WATER_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.WaterWalk", 60));
-        case JUMP_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.Jump", 60));
-        case TELEPORT_PLANE_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.TeleportToPlane", 60));
-        case CLIMB_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.Climb", 60));
-        case TELEPORT_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.Teleport", 60));
-        case IGNORE_CONTROL_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.IgnoreControl", 60));
-        case ZAXIS_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.ZAxis", 60));
-        case ANTISWIM_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.AntiSwim", 60));
-        case GRAVITY_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.Gravity", 60));
-        case ANTIKNOCK_BACK_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.Antiknockback", 60));
-        case NO_FALL_DAMAGE_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.NoFallDamage", 60));
-        case OP_ACK_HACK_REPORT:
-            return std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.ReportInChatThreshold.Max.OpAck", 60));
-        default:
-            return 80;
-    }
-}
-
 void AnticheatMgr::BuildAndSendReportToIngameGameMasters(Player* player, ReportTypes reportType, Optional<MovementInfo> optMovementInfo, float speedRate, float clientSpeedRate, std::string const& extraInfo)
 {
     ObjectGuid key = player->GetGUID();
-    uint32 counter = m_Players[key].GetTypeReports(reportType);
+    AnticheatData const& data = m_Players[key];
+    uint32 const counter = data.GetTypeReports(reportType);
+    uint32 const totalReports = data.GetTotalReports();
+    uint32 const alertFreq = GetAlertFrequencyConfigFromReportType(reportType);
 
-    if (counter % GetAlertFrequencyConfigFromReportType(reportType) == 0)
+    // Always alert on the 1st trigger, then every alertFreq triggers (e.g. N=5 -> #1, #6, #11, ...).
+    if (counter > 0 && (counter - 1) % alertFreq == 0)
     {
         const char* reportName = GetReportNameFromReportType(reportType);
-        SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] Possible cheater! Report name: " + reportName);
-        if (counter >= GetMinimumReportInChatThresholdConfigFromReportType(reportType) && counter <= GetMaximumReportInChatThresholdConfigFromReportType(reportType))
+        SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] 疑似外挂！类型: " + reportName + " (第" + std::to_string(counter) + "次)");
+
+        uint32 latency = player->GetSession()->GetLatency();
+        std::string const& playerName = player->GetName();
+        if (optMovementInfo.has_value())
         {
-            uint32 latency = player->GetSession()->GetLatency();
-            std::string const& playerName = player->GetName();
-            if (optMovementInfo.has_value())
-            {
-                Position lastPosition = m_Players[key].GetLastMovementInfo().pos;
-                Position position = optMovementInfo.value().pos;
-                float xDiff = lastPosition.GetPositionX() - position.GetPositionX();
-                float yDiff = lastPosition.GetPositionY() - position.GetPositionY();
-                float zDiff = lastPosition.GetPositionZ() - position.GetPositionZ();
-                DoToAllGMs([&](Player* p)
-                    {
-                        ChatHandler chat(p->GetSession());
-                        chat.PSendSysMessage("{} 命中反外挂类型 {} 延迟: {}ms 距离xyz: {:.2f},{:.2f},{:.2f} 服务端限速 {:.2f} 玩家速度 {:.2f}{}", chat.playerLink(playerName), reportName, latency, xDiff, yDiff, zDiff, speedRate, clientSpeedRate, extraInfo);
-                    });
-            }
-            else
-            {
-                DoToAllGMs([&](Player* p)
-                    {
-                        ChatHandler chat(p->GetSession());
-                        chat.PSendSysMessage("{} 命中反外挂类型 {} 延迟: {}ms 服务端限速 {:.2f} 玩家速度 {:.2f}{}", chat.playerLink(playerName), reportName, latency, speedRate, clientSpeedRate, extraInfo);
-                    });
-            }
+            Position lastPosition = data.GetLastMovementInfo().pos;
+            Position position = optMovementInfo.value().pos;
+            float xDiff = lastPosition.GetPositionX() - position.GetPositionX();
+            float yDiff = lastPosition.GetPositionY() - position.GetPositionY();
+            float zDiff = lastPosition.GetPositionZ() - position.GetPositionZ();
+            DoToAllGMs([&](Player* p)
+                {
+                    ChatHandler chat(p->GetSession());
+                    chat.PSendSysMessage("{} 命中反外挂类型 {} 第{}次(累计{}) 延迟: {}ms 距离xyz: {:.2f},{:.2f},{:.2f} 服务端限速 {:.2f} 玩家速度 {:.2f}{}", chat.playerLink(playerName), reportName, counter, totalReports, latency, xDiff, yDiff, zDiff, speedRate, clientSpeedRate, extraInfo);
+                });
+        }
+        else
+        {
+            DoToAllGMs([&](Player* p)
+                {
+                    ChatHandler chat(p->GetSession());
+                    chat.PSendSysMessage("{} 命中反外挂类型 {} 第{}次(累计{}) 延迟: {}ms 服务端限速 {:.2f} 玩家速度 {:.2f}{}", chat.playerLink(playerName), reportName, counter, totalReports, latency, speedRate, clientSpeedRate, extraInfo);
+                });
         }
     }
 }
@@ -968,7 +892,7 @@ void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo movementIn
         {
             Player* opponent = player->duel->Opponent;
 
-            SendMiddleScreenGMMessage("|cFFFFFC00[DUEL ALERT |cFF60FF00" + player->GetName() + "|cFF00FFFF] Possible Teleport Hack Detected! While Dueling [|cFF60FF00" + opponent->GetName() + "|cFF00FFFF]");
+            SendMiddleScreenGMMessage("|cFFFFFC00[决斗告警 |cFF60FF00" + player->GetName() + "|cFF00FFFF] 决斗中疑似瞬移外挂！对手: [|cFF60FF00" + opponent->GetName() + "|cFF00FFFF]");
 
             uint32 latency = player->GetSession()->GetLatency();
             std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
@@ -977,7 +901,7 @@ void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo movementIn
             DoToAllGMs([&](Player* p)
                 {
                     ChatHandler chat(p->GetSession());
-                    chat.PSendModuleSysMessage(modulestring, LANG_ANTICHEAT_DUEL, chat.playerLink(player->GetName()), latency, chat.playerLink(opponent->GetName()), latency2);
+                    chat.PSendSysMessage("{} 决斗中疑似瞬移外挂 (延迟: {}ms)，对手 {} (延迟: {}ms)", chat.playerLink(player->GetName()), latency, chat.playerLink(opponent->GetName()), latency2);
                 });
 
             if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
@@ -1301,21 +1225,19 @@ void AnticheatMgr::NoFallDamageDetection(Player* player, MovementInfo movementIn
 void AnticheatMgr::BGreport(Player* player, MovementInfo movementInfo)
 {
     ObjectGuid key = player->GetGUID();
-    uint32 counter = m_Players[key].GetTypeReports(TELEPORT_HACK_REPORT);
-    uint32 alertFrequency = GetAlertFrequencyConfigFromReportType(TELEPORT_HACK_REPORT);
-    if (counter % alertFrequency == 0)
+    uint32 const counter = m_Players[key].GetTypeReports(TELEPORT_HACK_REPORT) + 1;
+    uint32 const totalReports = m_Players[key].GetTotalReports() + 1;
+    uint32 const alertFrequency = GetAlertFrequencyConfigFromReportType(TELEPORT_HACK_REPORT);
+    if ((counter - 1) % alertFrequency == 0)
     {
-        SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] Player Outside of Starting SPOT before BG has started!");
+        SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] 战场开始前离开出生点！(第" + std::to_string(counter) + "次)");
 
-        // need better way to limit chat spam
-        if (counter >= GetMinimumReportInChatThresholdConfigFromReportType(TELEPORT_HACK_REPORT) && counter <= GetMaximumReportInChatThresholdConfigFromReportType(TELEPORT_HACK_REPORT))
-        {
-            uint32 latency = player->GetSession()->GetLatency();
-            DoToAllGMs([&](Player* p)
-                {
-                    ChatHandler(p->GetSession()).PSendModuleSysMessage(modulestring, LANG_ANTICHEAT_BG_EXPLOIT, player->GetName(), player->GetName(), latency);
-                });
-        }
+        uint32 latency = player->GetSession()->GetLatency();
+        DoToAllGMs([&](Player* p)
+            {
+                ChatHandler chat(p->GetSession());
+                chat.PSendSysMessage("{} 命中反外挂类型 战场抢跑 第{}次(累计{}) 延迟: {}ms", chat.playerLink(player->GetName()), counter, totalReports, latency);
+            });
     }
 
     if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
@@ -1744,8 +1666,6 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
         if (m_writeLog)
             LOG_INFO("anticheat.module", "AnticheatMgr:: Reports reached assigned threshhold and counteracted by jailing player {} ({}) (total: {}, jail #{})", player->GetName(), player->GetGUID().ToString(), totalReports, jailCount);
 
-        SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] Auto Jailed Account for Reaching Cheat Threshhold!");
-
         // GM Jail Location is uncommit and used as default for the jailing. Feel free to commit it out with double forward slashes (//) and uncommit,
         // removing the double forward slashes (//) if you wish to use the other locations.
         WorldLocation loc = WorldLocation(1, 16226.5f, 16403.6f, -64.5f, 3.2f);// GM Jail Location
@@ -1769,10 +1689,14 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
             std::string tag_colour = "7bbef7";
             std::string plr_colour = "ff0000";
             std::ostringstream stream;
-            stream << "|CFF" << plr_colour << "[AntiCheat]|r|CFF" << tag_colour <<
-                " Player |r|cff" << plr_colour << plr << "|r|cff" << tag_colour <<
-                " has been Jailed by the Anticheat Module.|r";
+            stream << "|CFF" << plr_colour << "[反外挂]|r|CFF" << tag_colour <<
+                " 玩家 |r|cff" << plr_colour << plr << "|r|cff" << tag_colour <<
+                " 多次触发反外挂检测，已被监禁。|r";
             sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, stream.str().c_str());
+        }
+        else
+        {
+            SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] 触发反外挂阈值，已自动监禁！");
         }
     };
 
@@ -1798,8 +1722,6 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
         if (m_writeLog)
             LOG_INFO("anticheat.module", "AnticheatMgr:: Reports reached assigned threshhold and counteracted by banning player {} ({}) (total: {}, ban #{}, jails: {}, kicks: {})", player->GetName(), player->GetGUID().ToString(), totalReports, banCount, jailCount, kickCount);
 
-        SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] Auto Banned Account for Reaching Cheat Threshhold!");
-
         std::string accountName;
         AccountMgr::GetName(player->GetSession()->GetAccountId(), accountName);
         sBan->BanAccount(accountName, "0s", "Anticheat module Auto Banned Account for Reach Cheat Threshhold", "Server");
@@ -1810,10 +1732,14 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
             std::string tag_colour = "7bbef7";
             std::string plr_colour = "ff0000";
             std::ostringstream stream;
-            stream << "|CFF" << plr_colour << "[AntiCheat]|r|CFF" << tag_colour <<
-                " Player |r|cff" << plr_colour << plr << "|r|cff" << tag_colour <<
-                " has been Banned by the Anticheat Module.|r";
+            stream << "|CFF" << plr_colour << "[反外挂]|r|CFF" << tag_colour <<
+                " 玩家 |r|cff" << plr_colour << plr << "|r|cff" << tag_colour <<
+                " 多次触发反外挂检测，已被封禁。|r";
             sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, stream.str().c_str());
+        }
+        else
+        {
+            SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] 触发反外挂阈值，已自动封禁账号！");
         }
     }
     else if (reachedJail)
@@ -1841,8 +1767,6 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
         if (m_writeLog)
             LOG_INFO("anticheat.module", "AnticheatMgr:: Reports reached assigned threshhold and counteracted by kicking player {} ({}) (total: {}, kick #{})", player->GetName(), player->GetGUID().ToString(), totalReports, kickCount);
 
-        SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] Auto Kicked for Reaching Cheat Threshhold!");
-
         player->GetSession()->KickPlayer(true);
         if (m_announceKick)
         {
@@ -1850,10 +1774,14 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
             std::string tag_colour = "7bbef7";
             std::string plr_colour = "ff0000";
             std::ostringstream stream;
-            stream << "|CFF" << plr_colour << "[AntiCheat]|r|CFF" << tag_colour <<
-                " Player |r|cff" << plr_colour << plr << "|r|cff" << tag_colour <<
-                " has been kicked by the Anticheat Module.|r";
+            stream << "|CFF" << plr_colour << "[反外挂]|r|CFF" << tag_colour <<
+                " 玩家 |r|cff" << plr_colour << plr << "|r|cff" << tag_colour <<
+                " 多次触发反外挂检测，已被踢出游戏。|r";
             sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, stream.str().c_str());
+        }
+        else
+        {
+            SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] 触发反外挂阈值，已自动踢出！");
         }
     }
 }
@@ -1874,7 +1802,7 @@ void AnticheatMgr::AnticheatGlobalCommand(ChatHandler* handler)
     if (QueryResult resultDB = CharacterDatabase.Query("SELECT `guid`, `average`, `total_reports` FROM `players_reports_status` WHERE `total_reports` != 0 ORDER BY `total_reports` DESC LIMIT 3;"))
     {
         handler->PSendSysMessage("=============================");
-        handler->PSendSysMessage("Players with the most reports:");
+        handler->PSendSysMessage("违规次数最多的在线玩家:");
         do
         {
             Field* fieldsDB = resultDB->Fetch();
@@ -1884,14 +1812,14 @@ void AnticheatMgr::AnticheatGlobalCommand(ChatHandler* handler)
             uint32 total_reports = fieldsDB[2].Get<uint32>();
 
             if (Player* player = ObjectAccessor::FindConnectedPlayer(guid))
-                handler->PSendSysMessage("Player: {} Total Reports: {} Average: {}", handler->playerLink(player->GetName()), total_reports, average);
+                handler->PSendSysMessage("玩家: {} 累计次数: {} 平均频率: {}", handler->playerLink(player->GetName()), total_reports, average);
 
         } while (resultDB->NextRow());
     }
     else
     {
         // this should never happen
-        handler->PSendSysMessage("No players found.");
+        handler->PSendSysMessage("未找到违规记录。");
         return;
     }
 }
@@ -1981,7 +1909,8 @@ void AnticheatMgr::LoadConfig()
     ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptTeleportAuraIDs", ""), m_exemptTeleportAuraIds);
     ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptCastSpellIDs", ""), m_exemptCastSpellIds);
 
-    LOG_INFO("module", "Anticheat: Loaded {} cast spell exemptions.", m_exemptCastSpellIds.size());
+    LOG_INFO("module", "Anticheat: Loaded exemptions - speed aura: {}, fly aura: {}, teleport aura: {}, cast spell: {}.",
+        m_exemptSpeedAuraIds.size(), m_exemptFlyAuraIds.size(), m_exemptTeleportAuraIds.size(), m_exemptCastSpellIds.size());
 }
 
 void AnticheatMgr::ParseSpellIds(const std::string& configStr, std::vector<uint32>& idList)
@@ -1990,12 +1919,26 @@ void AnticheatMgr::ParseSpellIds(const std::string& configStr, std::vector<uint3
     if (configStr.empty())
         return;
 
+    // Original delimiter is ',' only; trim spaces/quotes and validate tokens safely instead of throwing.
     std::istringstream stream(configStr);
     std::string token;
     while (std::getline(stream, token, ','))
     {
-        token.erase(std::remove_if(token.begin(), token.end(), ::isspace), token.end());
-        if (!token.empty())
-            idList.push_back(static_cast<uint32>(std::stoul(token)));
+        token.erase(std::remove_if(token.begin(), token.end(), [](unsigned char ch) { return std::isspace(ch) || ch == '"' || ch == '\''; }), token.end());
+        if (token.empty())
+            continue;
+        try
+        {
+            size_t pos = 0;
+            unsigned long val = std::stoul(token, &pos);
+            if (pos == token.size() && val > 0)
+                idList.push_back(static_cast<uint32>(val));
+            else
+                LOG_ERROR("module", "Anticheat: Invalid spell/aura ID '{}' in config, skipped.", token);
+        }
+        catch (std::exception const&)
+        {
+            LOG_ERROR("module", "Anticheat: Invalid spell/aura ID '{}' in config, skipped.", token);
+        }
     }
 }

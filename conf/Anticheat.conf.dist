@@ -3,67 +3,33 @@
 ###################################################################################################
 
 ###################################################################################################
-#   ANTICHEAT MODULE
+#   反外挂模块配置
 #
-#     Anticheat.Enable
-#       Description: Enables or disables the Anticheat System functionality
-#       Default:     1 - (Enabled)
-#                    0 - (Disabled)
+#     Anticheat.Enabled
+#       说明: 是否启用反外挂系统
+#       默认: 1 - (启用)
+#             0 - (禁用)
 
 Anticheat.Enabled = 1
 
 #     Anticheat.EnabledOnGmAccounts
-#       Description: Enables detection for GM accounts
-#       Default:    0 - (Disabled)
-#                   1 - (Enabled)
+#       说明: 是否对 GM 账号启用检测
+#       默认: 0 - (禁用)
+#             1 - (启用)
 
 Anticheat.EnabledOnGmAccounts = 0
 
 #     Anticheat.MaxReportsForDailyReport
-#       Description: How many reports must the player have to make a report that it is in DB for a day (not only during the player's session).
-#       Default:     70
+#       说明: 玩家累计违规达到多少次时立即写入每日记录表 daily_players_reports
+#             （注：当前有违规记录的玩家下线和定时保存时也会自动写入该表以实现跨重登累计）
+#       默认: 70
 
 Anticheat.MaxReportsForDailyReport = 70
 
-#     Anticheat.ReportInChatThreshold.Min.[Report type]
-#     Anticheat.ReportInChatThreshold.Max.[Report type]
-#       Description: Mininum and maximum thresholds of reports needed to send an alert into the chatboxes of the currently online game masters.
-#                    With a minimum of 50 and a maximum of 60, the game master will receive into their chatbox a maximum of 10 alerts for a given cheat.
-#                    The maximum should not be lower than a minimum value or it would never show the report into the game master's chatbox.
-
-Anticheat.ReportInChatThreshold.Min.Speed = 50
-Anticheat.ReportInChatThreshold.Max.Speed = 60
-Anticheat.ReportInChatThreshold.Min.Fly = 50
-Anticheat.ReportInChatThreshold.Max.Fly = 60
-Anticheat.ReportInChatThreshold.Min.WaterWalk = 50
-Anticheat.ReportInChatThreshold.Max.WaterWalk = 60
-Anticheat.ReportInChatThreshold.Min.Jump = 50
-Anticheat.ReportInChatThreshold.Max.Jump = 60
-Anticheat.ReportInChatThreshold.Min.TeleportToPlane = 50
-Anticheat.ReportInChatThreshold.Max.TeleportToPlane = 60
-Anticheat.ReportInChatThreshold.Min.Climb = 50
-Anticheat.ReportInChatThreshold.Max.Climb = 60
-Anticheat.ReportInChatThreshold.Min.Teleport = 1
-Anticheat.ReportInChatThreshold.Max.Teleport = 60
-Anticheat.ReportInChatThreshold.Min.IgnoreControl = 50
-Anticheat.ReportInChatThreshold.Max.IgnoreControl = 60
-Anticheat.ReportInChatThreshold.Min.ZAxis = 50
-Anticheat.ReportInChatThreshold.Max.ZAxis = 60
-Anticheat.ReportInChatThreshold.Min.AntiSwim = 50
-Anticheat.ReportInChatThreshold.Max.AntiSwim = 60
-Anticheat.ReportInChatThreshold.Min.Gravity = 50
-Anticheat.ReportInChatThreshold.Max.Gravity = 60
-Anticheat.ReportInChatThreshold.Min.Antiknockback = 50
-Anticheat.ReportInChatThreshold.Max.Antiknockback = 60
-Anticheat.ReportInChatThreshold.Min.NoFallDamage = 1
-Anticheat.ReportInChatThreshold.Max.NoFallDamage = 60
-Anticheat.ReportInChatThreshold.Min.OpAck = 1
-Anticheat.ReportInChatThreshold.Max.OpAck = 60
-
-#     Anticheat.AlertFrequency.[Report type]
-#       Description: When a player triggers an alert, its report type count will increase.
-#                    When that count increases, the game masters will receive an alert of the respective report type into their chatbox if that count is a multiple of the following config.
-#                    If you have an AlertFrequency of 3 and wish to display a specific alert a maximum of 5 times, the ReportInChatThreshold.Max needs to be 15 units higher than its Min counterpart.
+#     Anticheat.AlertFrequency.[检测类型]
+#       说明: 控制每种检测类型向在线 GM 报警的频率（第 1 次必定报警）。
+#             例如设为 5，则在第 1、6、11、16... 次触发时报警（公式: (次数 - 1) % N == 0）。
+#             报警内容会显示该类型触发次数与总累计违规次数。设为 1 表示每次都报警。
 
 Anticheat.AlertFrequency.Speed = 5
 Anticheat.AlertFrequency.Fly = 5
@@ -81,28 +47,29 @@ Anticheat.AlertFrequency.NoFallDamage = 1
 Anticheat.AlertFrequency.OpAck = 1
 
 #     Anticheat.LoginMessage
-#       Description: Enable login message "This server is running an Anticheat module."
-#       Default: 1 
+#       说明: 玩家登录时是否提示"本服务器已启用反外挂模块。"
+#       默认: 0 - (禁用)
+#             1 - (启用)
 
 Anticheat.LoginMessage = 0
 
 #     Anticheat.WriteLog
-#       Description: Enable writing to log when a player is detected using hacks
-#       Default:    0 - (Disabled)
-#                   1 - (Enabled)
+#       说明: 检测到疑似外挂时是否写入后台日志（anticheat.module）
+#       默认: 0 - (禁用)
+#             1 - (启用)
 
 Anticheat.WriteLog = 0
 
 #     Anticheat.SaveReportsTime
-#       Description: Set the time between each report save in seconds
-#       Default:    60 - (seconds)
+#       说明: 定时保存违规统计到数据库的间隔时间（秒）
+#       默认: 60
 
 Anticheat.SaveReportsTime = 60
 
-#     Anticheat.Detect
-#       Description: It represents which detections are enabled (ClimbHack disabled by default).
-#       Default:    1 - (Enabled)
-#                   0 - (Disabled)
+#     Anticheat.Detect*
+#       说明: 各类外挂检测的独立开关
+#       默认: 1 - (启用)
+#             0 - (禁用)
 
 Anticheat.DetectFlyHack = 1
 Anticheat.DetectWaterWalkHack = 1
@@ -112,7 +79,7 @@ Anticheat.DetectSpeedHack = 1
 Anticheat.DetectClimbHack = 1
 Anticheat.DetectTelePortHack = 1
 Anticheat.IgnoreControlHack = 1
-Anticheat.DetectZaxisHack =1
+Anticheat.DetectZaxisHack = 1
 Anticheat.AntiSwimHack = 1
 Anticheat.DetectGravityHack = 1
 Anticheat.AntiKnockBack = 1
@@ -121,60 +88,61 @@ Anticheat.DetectBGStartHack = 1
 Anticheat.OpAckOrderHack = 1
 
 #     Anticheat.StricterFlyHackCheck
-#       Description: Checks moveflag ascending (may give false positives)
-#       Default:    0 - (Disabled)
-#                   1 - (Enabled)
+#       说明: 更严格的飞行检测（检查上升/下降移动标志，可能产生误报）
+#       默认: 0 - (禁用)
+#             1 - (启用)
 
 Anticheat.StricterFlyHackCheck = 0
 
 #     Anticheat.StricterDetectJumpHack
-#       Description: Checks Stricter moveflag jumping (may give false positives)
-#       Default:    0 - (Disabled)
-#                   1 - (Enabled)
+#       说明: 更严格的跳跃检测（可能产生误报）
+#       默认: 0 - (禁用)
+#             1 - (启用)
 
 Anticheat.StricterDetectJumpHack = 0
 
 #     Anticheat.SpeedLimitTolerance
-#       Description: Additional whole percentage tolerance on top of Anticheat.SpeedBaseMarginPct.
-#       Default:     0 - (0% extra; base margin is 8%)
+#       说明: 在基础容差（Anticheat.SpeedBaseMarginPct）之上额外增加的加速容差百分比。
+#             例如设为 5 且基础容差为 8，则允许超出服务端限速 13% 以内。
+#       默认: 0
 
 Anticheat.SpeedLimitTolerance = 0
 
 #     Anticheat.SpeedBaseMarginPct
-#       Description: Built-in percentage margin above server speed for slope/interpolation jitter.
-#       Default:     8
+#       说明: 加速检测内置基础容差百分比（用于吸收坡度、浮点精度与网络轻微抖动）。
+#       默认: 8
 
 Anticheat.SpeedBaseMarginPct = 8
 
-#     Automatic Moderation Features (Cumulative across logins/kicks/jails/bans; Priority: Ban > Jail > Kick)
-#     - Controlled by Anticheat.Enabled; set a threshold to 0 to disable that action.
-#     - Each action triggers independently every N cumulative reports (stored in daily_players_reports, cleared by .anticheat delete/parole/purge).
-#     - When ReportsForBan triggers and ReportsForJail > 0, jail is always applied together before banning if never jailed (or if jail milestone also hit).
+#     自动处罚配置（跨登录/踢出/监禁/封禁累计统计，受总开关 Anticheat.Enabled 控制）
+#     - 无需独立开关，某项阈值设为 0 即表示关闭该项处罚。
+#     - 三类处罚按各自阈值倍数独立循环触发；同时命中时优先级为: 封禁 > 监禁 > 踢出。
+#     - 触发封禁时，如果开启了监禁（ReportsForJail > 0）且玩家从未被监禁过（或同时命中监禁倍数），会先监禁再封禁。
+#     - 累计记录保存在 daily_players_reports，可用 .anticheat delete / parole / purge 清理。
 #
 #     Anticheat.ReportsForKick
-#       Description: Cumulative reports interval for auto kick (0 = disabled).
-#       Default:     30
+#       说明: 每累计多少次违规自动踢出玩家（0 = 关闭）
+#       默认: 30
 
 Anticheat.ReportsForKick = 30
 
 #     Anticheat.ReportsForJail
-#       Description: Cumulative reports interval for auto jail (0 = disabled).
-#       Default:     50
+#       说明: 每累计多少次违规自动监禁玩家（0 = 关闭）
+#       默认: 50
 
 Anticheat.ReportsForJail = 50
 
 #     Anticheat.ReportsForBan
-#       Description: Cumulative reports interval for auto ban (0 = disabled).
-#       Default:     70
+#       说明: 每累计多少次违规自动封禁账号（0 = 关闭）
+#       默认: 70
 
 Anticheat.ReportsForBan = 70
 
-#     Anticheat.AnnounceKick
-#     Anticheat.AnnounceJail
-#     Anticheat.AnnounceBan
-#       Description: Send a message to all players when a user is kicked, jailed, or banned.
-#       Default:    0 - (Disabled)
-#                   1 - (Enabled)
+#     Anticheat.AnnounceKick / AnnounceJail / AnnounceBan
+#       说明: 自动踢出、监禁、封禁时是否发送全服公告。
+#             开启某项全服公告后，不再额外给 GM 发送重复的屏幕中央提示。
+#       默认: 0 - (禁用)
+#             1 - (启用)
 
 Anticheat.AnnounceKick = 0
 Anticheat.AnnounceJail = 0
@@ -182,27 +150,25 @@ Anticheat.AnnounceBan = 0
 
 #
 ###################################################################################################
+#   豁免光环与豁免技能白名单（以英文逗号 "," 分隔，例如 "12345, 67890"）
 #
-#     豁免技能光环【速度检测】(SpeedHack) 的具体光环ID,以分号隔开,如 "12345, 67890, 11111"
-#
+#     Anticheat.ExemptSpeedAuraIDs
+#       说明: 豁免【加速检测】的持续光环 ID（持有该光环期间跳过加速检测，如闪现 1953、暗影步 36554）。
 
 Anticheat.ExemptSpeedAuraIDs = "1953, 36554"
 
-#
-#     豁免技能光环【飞行检测】(FlyHack) 的具体光环ID,以分号隔开,如 "22222, 33333"
-#
+#     Anticheat.ExemptFlyAuraIDs
+#       说明: 豁免【飞行检测】的持续光环 ID（持有该光环期间跳过飞行检测）。
 
 Anticheat.ExemptFlyAuraIDs = ""
 
-#
-#     豁免技能光环【传送/地面高度不匹配检测】(TeleportHack,TeleportPlane) 的具体光环ID,以分号隔开,如 "44444, 55555"
-#
+#     Anticheat.ExemptTeleportAuraIDs
+#       说明: 豁免【瞬移/平面瞬移检测】的持续光环 ID（持有该光环期间跳过这两项检测）。
 
 Anticheat.ExemptTeleportAuraIDs = "45839"
 
-#
-#     豁免释放技能【传送检测】(OnPlayerSpellCast) 的具体法术ID,以分号隔开,如 "11122, 22233"
-#
+#     Anticheat.ExemptCastSpellIDs
+#       说明: 豁免【无持续光环的瞬发位移技能】的法术 ID（施放后豁免下一帧检测，并给加速检测一段短时宽限）。
 
 Anticheat.ExemptCastSpellIDs = ""
 
