@@ -104,10 +104,12 @@ void AnticheatMgr::StartHackDetection(Player* player, MovementInfo const& moveme
         return;
 
     AnticheatData& data = m_Players[player->GetGUID()];
+    uint32 const nowMs = getMSTime();
 
     if (player->IsInFlight() || player->GetTransport() || player->GetVehicle())
     {
         data.ResetSpeedBase();
+        data.lastMoveServerTimeMs = nowMs;
         data.SetLastInformations(movementInfo, opcode, player->GetMapId());
         return;
     }
@@ -117,6 +119,7 @@ void AnticheatMgr::StartHackDetection(Player* player, MovementInfo const& moveme
     {
         data.SetJustUsedMovementSpell(false);
         data.ResetSpeedBase();
+        data.lastMoveServerTimeMs = nowMs;
         data.SetLastInformations(movementInfo, opcode, player->GetMapId());
         return;
     }
@@ -129,19 +132,20 @@ void AnticheatMgr::StartHackDetection(Player* player, MovementInfo const& moveme
         data.SetPosition(player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), player->GetOrientation(), player->GetMapId());
     }
 
-    // Capture before TeleportHackDetection clears CanTeleport(), so SpeedHackDetection still sees server speed/teleport changes.
+    // Capture before TeleportHackDetection clears CanTeleport(), so SpeedHackDetection and IgnoreControl still see it.
     bool const canTeleport = player->CanTeleport();
     uint8 const liquidStatus = player->GetLiquidData().Status;
     Position const& lastPos = data.GetLastMovementInfo().pos;
     bool const moved2d = (movementInfo.pos.GetPositionX() != lastPos.GetPositionX() || movementInfo.pos.GetPositionY() != lastPos.GetPositionY());
 
-    TeleportHackDetection(player, movementInfo, data);
-    SpeedHackDetection(player, data, movementInfo, opcode, canTeleport);
+    // Run SpeedHack before TeleportHack so dismount/airborne grace is latched before packet-loss recovery checks.
+    SpeedHackDetection(player, data, movementInfo, opcode, canTeleport, nowMs);
+    TeleportHackDetection(player, movementInfo, data, nowMs);
     FlyHackDetection(player, movementInfo, data);
     JumpHackDetection(player, movementInfo, opcode, data, moved2d);
     TeleportPlaneHackDetection(player, movementInfo, opcode, data, liquidStatus, moved2d);
     ClimbHackDetection(player, movementInfo, opcode, data);
-    IgnoreControlHackDetection(player, movementInfo, opcode, data);
+    IgnoreControlHackDetection(player, movementInfo, opcode, data, canTeleport, nowMs);
     GravityHackDetection(player, movementInfo, data);
     if (liquidStatus == LIQUID_MAP_WATER_WALK)
     {
@@ -164,6 +168,7 @@ void AnticheatMgr::StartHackDetection(Player* player, MovementInfo const& moveme
             BGStartExploit(player, movementInfo, data);
         }
     }
+    data.lastMoveServerTimeMs = nowMs;
     data.SetLastInformations(movementInfo, opcode, player->GetMapId());
 }
 
@@ -376,13 +381,12 @@ bool AnticheatMgr::IsOnValidTransport(Player* player, MovementInfo const& moveme
     return false;
 }
 
-void AnticheatMgr::SpeedHackDetection(Player* player, AnticheatData& data, MovementInfo const& movementInfo, uint32 opcode, bool canTeleport)
+void AnticheatMgr::SpeedHackDetection(Player* player, AnticheatData& data, MovementInfo const& movementInfo, uint32 opcode, bool canTeleport, uint32 nowMs)
 {
     if (!m_detectSpeedHack)
         return;
 
     uint32 const mapId = player->GetMapId();
-    uint32 const nowMs = getMSTime();
 
     // First sample, map change, server teleport, or exempt transport/elevator: reset baseline only.
     if (canTeleport || !data.hasSpeedBase || data.speedBaseMapId != mapId ||
@@ -696,7 +700,7 @@ void AnticheatMgr::ClimbHackDetection(Player* player, MovementInfo const& moveme
         BuildReport(player, CLIMB_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
 }
 
-void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data)
+void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint32 nowMs)
 {
     if (!m_detectTelePortHack)
         return;
@@ -704,18 +708,26 @@ void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo const& mov
     if (data.GetLastOpcode() == MSG_DELAY_GHOST_TELEPORT)
         return;
 
-    float lastX = data.GetLastMovementInfo().pos.GetPositionX();
-    float newX = movementInfo.pos.GetPositionX();
+    MovementInfo const& lastMi = data.GetLastMovementInfo();
+    float const lastX = lastMi.pos.GetPositionX();
+    float const newX = movementInfo.pos.GetPositionX();
 
-    float lastY = data.GetLastMovementInfo().pos.GetPositionY();
-    float newY = movementInfo.pos.GetPositionY();
+    float const lastY = lastMi.pos.GetPositionY();
+    float const newY = movementInfo.pos.GetPositionY();
 
-    float lastZ = data.GetLastMovementInfo().pos.GetPositionZ();
-    float newZ = movementInfo.pos.GetPositionZ();
+    float const lastZ = lastMi.pos.GetPositionZ();
+    float const newZ = movementInfo.pos.GetPositionZ();
 
-    float xDiff = fabs(lastX - newX);
-    float yDiff = fabs(lastY - newY);
-    float zDiff = fabs(lastZ - newZ);
+    float const xDiff = fabs(lastX - newX);
+    float const yDiff = fabs(lastY - newY);
+    float const zDiff = fabs(lastZ - newZ);
+
+    if (xDiff < 50.0f && yDiff < 50.0f)
+    {
+        if (player->CanTeleport())
+            player->SetCanTeleport(false);
+        return;
+    }
 
     if (player->IsFalling())
         return;
@@ -727,75 +739,102 @@ void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo const& mov
             return;
     }
 
-    if (IsOnValidTransport(player, movementInfo) || IsOnValidTransport(player, data.GetLastMovementInfo()))
+    if (IsOnValidTransport(player, movementInfo) || IsOnValidTransport(player, lastMi))
         return;
+
+    if (player->CanTeleport())
+    {
+        player->SetCanTeleport(false);
+        return;
+    }
+
+    if (player->IsBeingTeleported())
+        return;
+
+    // Allow bounded packet-loss recovery only if player was already moving, both client & server clocks elapsed,
+    // effective window <= 3.5s (on-foot max ~30 yd < 50 yd), distance fits real speed, and cooldown >= 10s
+    // (defeats instant teleports, fake client timestamps, standing-then-teleport, and repeated lag-switch bursts).
+    if (lastMi.HasMovementFlag(MOVEMENTFLAG_MASK_MOVING) && lastMi.time != 0 && data.lastMoveServerTimeMs != 0)
+    {
+        int32 const clientDt = static_cast<int32>(movementInfo.time - lastMi.time);
+        int32 const serverDt = static_cast<int32>(nowMs - data.lastMoveServerTimeMs);
+        bool const cooldownReady = (data.lastTeleportLagExemptMs == 0 || static_cast<int32>(nowMs - data.lastTeleportLagExemptMs) >= 10000);
+        if (cooldownReady && clientDt > 0 && serverDt > 0)
+        {
+            uint32 const effectiveDtMs = std::min<uint32>(std::min<uint32>(clientDt, serverDt), 3500u);
+            float const dtSec = static_cast<float>(effectiveDtMs) * 0.001f;
+            float allowedSpeed = player->GetSpeed(ResolveMoveTypeFromFlags(movementInfo.flags));
+            if (IsGraceActive(nowMs, data.speedGraceUntil))
+                allowedSpeed = std::max(allowedSpeed, data.speedGraceRate);
+            if (data.isAirborne)
+                allowedSpeed = std::max(allowedSpeed, data.airborneSpeedRate);
+            float const maxReach = allowedSpeed * m_speedAllowedMultiplier * dtSec + 4.0f;
+            if ((xDiff * xDiff + yDiff * yDiff) <= maxReach * maxReach)
+            {
+                data.lastTeleportLagExemptMs = nowMs;
+                return;
+            }
+        }
+    }
 
     if (player->duel)
     {
-        if ((xDiff >= 50.0f || yDiff >= 50.0f) && !player->CanTeleport())
-        {
-            Player* opponent = player->duel->Opponent;
+        Player* opponent = player->duel->Opponent;
 
-            SendMiddleScreenGMMessage("|cFFFFFC00[决斗告警 |cFF60FF00" + player->GetName() + "|cFF00FFFF] 决斗中疑似瞬移外挂！对手: [|cFF60FF00" + opponent->GetName() + "|cFF00FFFF]");
+        SendMiddleScreenGMMessage("|cFFFFFC00[决斗告警 |cFF60FF00" + player->GetName() + "|cFF00FFFF] 决斗中疑似瞬移外挂！对手: [|cFF60FF00" + opponent->GetName() + "|cFF00FFFF]");
 
-            uint32 latency = player->GetSession()->GetLatency();
-            std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMapId()) + " " + std::to_string(player->GetOrientation());
-            std::string goXYZ2 = ".go xyz " + std::to_string(opponent->GetPositionX()) + " " + std::to_string(opponent->GetPositionY()) + " " + std::to_string(opponent->GetPositionZ() + 1.0f) + " " + std::to_string(opponent->GetMapId()) + " " + std::to_string(opponent->GetOrientation());
-            uint32 latency2 = opponent->GetSession()->GetLatency();
-            DoToAllGMs([&](Player* p)
-                {
-                    ChatHandler chat(p->GetSession());
-                    chat.PSendSysMessage("{} 决斗中疑似瞬移外挂 (延迟: {}ms)，对手 {} (延迟: {}ms)", chat.playerLink(player->GetName()), latency, chat.playerLink(opponent->GetName()), latency2);
-                });
+        uint32 latency = player->GetSession()->GetLatency();
+        std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMapId()) + " " + std::to_string(player->GetOrientation());
+        std::string goXYZ2 = ".go xyz " + std::to_string(opponent->GetPositionX()) + " " + std::to_string(opponent->GetPositionY()) + " " + std::to_string(opponent->GetPositionZ() + 1.0f) + " " + std::to_string(opponent->GetMapId()) + " " + std::to_string(opponent->GetOrientation());
+        uint32 latency2 = opponent->GetSession()->GetLatency();
+        DoToAllGMs([&](Player* p)
+            {
+                ChatHandler chat(p->GetSession());
+                chat.PSendSysMessage("{} 决斗中疑似瞬移外挂 (延迟: {}ms)，对手 {} (延迟: {}ms)", chat.playerLink(player->GetName()), latency, chat.playerLink(opponent->GetName()), latency2);
+            });
 
-            LOG_INFO("anticheat.module", "AnticheatMgr:: DUEL ALERT Teleport-Hack detected player {} ({}) while dueling {} - Latency: {} ms - IP: {} - GPS Diff X: {} Y: {} Z: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), opponent->GetName(), latency, player->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ);
-            LOG_INFO("anticheat.module", "AnticheatMgr:: DUEL ALERT Teleport-Hack detected player {} ({}) while dueling {} - Latency: {} ms - IP: {} - GPS Diff X: {} Y: {} Z: {} - Cheat Flagged At: {}", opponent->GetName(), opponent->GetGUID().ToString(), player->GetName(), latency2, opponent->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ2);
-            BuildReport(player, TELEPORT_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
-            BuildReport(opponent, TELEPORT_HACK_REPORT, movementInfo);
-        }
-        else if (player->CanTeleport())
-            player->SetCanTeleport(false);
-    }
-
-    if ((xDiff >= 50.0f || yDiff >= 50.0f) && !player->CanTeleport() && !player->IsBeingTeleported())
-    {
+        LOG_INFO("anticheat.module", "AnticheatMgr:: DUEL ALERT Teleport-Hack detected player {} ({}) while dueling {} - Latency: {} ms - IP: {} - GPS Diff X: {} Y: {} Z: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), opponent->GetName(), latency, player->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ);
+        LOG_INFO("anticheat.module", "AnticheatMgr:: DUEL ALERT Teleport-Hack detected player {} ({}) while dueling {} - Latency: {} ms - IP: {} - GPS Diff X: {} Y: {} Z: {} - Cheat Flagged At: {}", opponent->GetName(), opponent->GetGUID().ToString(), player->GetName(), latency2, opponent->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ2);
         BuildReport(player, TELEPORT_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+        BuildReport(opponent, TELEPORT_HACK_REPORT, movementInfo);
     }
-    else if (player->CanTeleport())
-        player->SetCanTeleport(false);
+
+    BuildReport(player, TELEPORT_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
 }
 
-void AnticheatMgr::IgnoreControlHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data)
+void AnticheatMgr::IgnoreControlHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, bool canTeleport, uint32 nowMs)
 {
     if (!m_ignoreControlHack)
         return;
 
-    if (data.GetLastOpcode() == MSG_MOVE_JUMP)
+    if (!player->HasAuraType(SPELL_AURA_MOD_ROOT) || player->GetVehicle() || canTeleport || player->IsBeingTeleported())
+    {
+        data.hasRootAnchor = false;
         return;
+    }
 
-    if (opcode == MSG_MOVE_FALL_LAND)
+    if (data.GetLastOpcode() == MSG_MOVE_JUMP || opcode == MSG_MOVE_FALL_LAND)
         return;
 
     if (movementInfo.HasMovementFlag(MOVEMENTFLAG_FALLING | MOVEMENTFLAG_SWIMMING))
         return;
 
-    uint32 latency = player->GetSession()->GetLatency();
-    bool hasBadLatency = latency >= 400;
+    // Bounded post-root grace (0.5-2.0s from AnticheatSetRootACKUpd) absorbs in-flight packets without letting spoofed high latency disable detection forever.
+    if (IsGraceActive(nowMs, data.rootGraceUntil))
+        return;
 
-    if (player->HasAuraType(SPELL_AURA_MOD_ROOT) && !player->GetVehicle() && !hasBadLatency)
+    // Latch anchor on the first post-grace packet so micro-stepping (e.g. 0.4 yd/packet) still accumulates past 0.5 yd.
+    if (!data.hasRootAnchor)
     {
-        float lastX = data.GetLastMovementInfo().pos.GetPositionX();
-        float newX = movementInfo.pos.GetPositionX();
-
-        float lastY = data.GetLastMovementInfo().pos.GetPositionY();
-        float newY = movementInfo.pos.GetPositionY();
-
-        bool unrestricted = newX != lastX || newY != lastY;
-        if (unrestricted)
-        {
-            BuildReport(player, IGNORE_CONTROL_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
-        }
+        data.rootAnchorPos = movementInfo.pos;
+        data.hasRootAnchor = true;
+        return;
     }
+
+    float const dx = movementInfo.pos.GetPositionX() - data.rootAnchorPos.GetPositionX();
+    float const dy = movementInfo.pos.GetPositionY() - data.rootAnchorPos.GetPositionY();
+    if (dx * dx + dy * dy > 0.25f) // Ignore <0.5 yd rounding/jitter; MustCheckTempReports filters stray 1-2 stale packets.
+        BuildReport(player, IGNORE_CONTROL_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
 }
 
 void AnticheatMgr::GravityHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data)
@@ -1154,6 +1193,7 @@ void AnticheatMgr::HandlePlayerBeforeTeleport(Player* player)
 
     uint32 const latency = player->GetSession() ? player->GetSession()->GetLatency() : 0;
     it->second.ResetSpeedBase();
+    it->second.lastMoveServerTimeMs = 0;
     it->second.externalSpeedGraceUntil = getMSTime() + ComputeSpeedGraceMs(latency);
 }
 
@@ -1164,6 +1204,7 @@ void AnticheatMgr::HandlePlayerMapChanged(Player* player)
         return;
 
     it->second.ResetSpeedBase();
+    it->second.lastMoveServerTimeMs = 0;
     it->second.lastSpeedMoveType = static_cast<uint8>(ResolveMoveTypeFromFlags(player->GetUnitMovementFlags()));
     it->second.lastSpeedModeRate = player->GetSpeed(static_cast<UnitMoveType>(it->second.lastSpeedMoveType));
 }
@@ -1182,6 +1223,21 @@ void AnticheatMgr::HandlePlayerUnderAckMount(Player* player)
         uint32 const latency = player->GetSession() ? player->GetSession()->GetLatency() : 0;
         ExtendSpeedGrace(data, data.lastSpeedModeRate, getMSTime(), ComputeSpeedGraceMs(latency));
     }
+}
+
+void AnticheatMgr::HandlePlayerRootApplied(Player* player)
+{
+    auto it = m_Players.find(player->GetGUID());
+    if (it == m_Players.end())
+        return;
+
+    uint32 const latency = player->GetSession() ? player->GetSession()->GetLatency() : 0;
+    uint32 const graceMs = std::clamp<uint32>(latency * 2u + 300u, 500u, 2000u);
+    uint32 const nowMs = getMSTime();
+    uint32 const newUntil = nowMs + graceMs;
+    if (!IsGraceActive(nowMs, it->second.rootGraceUntil) || static_cast<int32>(newUntil - it->second.rootGraceUntil) > 0)
+        it->second.rootGraceUntil = newUntil;
+    it->second.hasRootAnchor = false;
 }
 
 bool AnticheatMgr::SavePlayerData(Player* player, bool onlyIfDirty)
@@ -1235,7 +1291,6 @@ bool AnticheatMgr::MustCheckTempReports(ReportTypes type)
     //Return false if type is any of them.
     return type != JUMP_HACK_REPORT
         && type != TELEPORT_HACK_REPORT
-        && type != IGNORE_CONTROL_REPORT
         && type != GRAVITY_HACK_REPORT
         && type != ANTIKNOCK_BACK_HACK_REPORT
         && type != NO_FALL_DAMAGE_HACK_REPORT;

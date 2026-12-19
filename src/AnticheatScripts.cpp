@@ -45,7 +45,8 @@ public:
         PLAYERHOOK_ON_SPELL_CAST,
         PLAYERHOOK_ON_BEFORE_TELEPORT,
         PLAYERHOOK_ON_MAP_CHANGED,
-        PLAYERHOOK_ANTICHEAT_SET_UNDER_ACK_MOUNT
+        PLAYERHOOK_ANTICHEAT_SET_UNDER_ACK_MOUNT,
+        PLAYERHOOK_ANTICHEAT_SET_ROOT_ACK_UPD
     }) { }
 
     void OnPlayerLogout(Player* player) override
@@ -87,6 +88,12 @@ public:
     {
         if (player && sAnticheatMgr->IsEnabled())
             sAnticheatMgr->HandlePlayerUnderAckMount(player);
+    }
+
+    void AnticheatSetRootACKUpd(Player* player) override
+    {
+        if (player && sAnticheatMgr->IsEnabled())
+            sAnticheatMgr->HandlePlayerRootApplied(player);
     }
 };
 

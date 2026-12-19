@@ -106,10 +106,15 @@ public:
     float airborneSpeedRate = 0.0f;
     float lastSpeedModeRate = 0.0f;
     uint32 externalSpeedGraceUntil = 0;
+    uint32 rootGraceUntil = 0;
+    Position rootAnchorPos;
+    uint32 lastMoveServerTimeMs = 0;
+    uint32 lastTeleportLagExemptMs = 0;
     float overspeedDebt = 0.0f;
     uint8 lastSpeedMoveType = 1; // MOVE_RUN
     bool hasSpeedBase = false;
     bool isAirborne = false;
+    bool hasRootAnchor = false;
     bool isDirty = false;
 private:
     uint32 lastOpcode;
