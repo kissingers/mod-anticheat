@@ -120,14 +120,14 @@ private:
         void FlyHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data);
         void JumpHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, bool moved2d);
         void TeleportPlaneHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, uint8 liquidStatus, bool moved2d);
-        void ClimbHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data);
+        void ClimbHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, bool canTeleport);
         void TeleportHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint32 nowMs);
         void IgnoreControlHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, bool canTeleport, uint32 nowMs);
         void GravityHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data);
         void WalkOnWaterHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint8 liquidStatus, bool moved2d);
         void ZAxisHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint8 liquidStatus, bool moved2d);
         void AntiSwimHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, uint8 liquidStatus);
-        void AntiKnockBackHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data);
+        void AntiKnockBackHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint32 nowMs);
         void NoFallDamageDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint8 liquidStatus);
         void BGreport(Player* player, MovementInfo const& movementInfo, AnticheatData& data);
         void BGStartExploit(Player* player, MovementInfo const& movementInfo, AnticheatData& data);

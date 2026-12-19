@@ -174,7 +174,7 @@ void AnticheatMgr::StartHackDetection(Player* player, MovementInfo const& moveme
     FlyHackDetection(player, movementInfo, data);
     JumpHackDetection(player, movementInfo, opcode, data, moved2d);
     TeleportPlaneHackDetection(player, movementInfo, opcode, data, liquidStatus, moved2d);
-    ClimbHackDetection(player, movementInfo, opcode, data);
+    ClimbHackDetection(player, movementInfo, opcode, data, canTeleport);
     IgnoreControlHackDetection(player, movementInfo, opcode, data, canTeleport, nowMs);
     GravityHackDetection(player, movementInfo, data);
     if (liquidStatus == LIQUID_MAP_WATER_WALK)
@@ -189,7 +189,7 @@ void AnticheatMgr::StartHackDetection(Player* player, MovementInfo const& moveme
     {
         AntiSwimHackDetection(player, movementInfo, opcode, data, liquidStatus);
     }
-    AntiKnockBackHackDetection(player, movementInfo, data);
+    AntiKnockBackHackDetection(player, movementInfo, data, nowMs);
     NoFallDamageDetection(player, movementInfo, data, liquidStatus);
     if (Battleground* bg = player->GetBattleground())
     {
@@ -283,6 +283,19 @@ void AnticheatMgr::BuildAndSendReportToIngameGameMasters(Player* player, Antiche
 
 namespace
 {
+    constexpr uint32 REAL_MOVING_FLAGS =
+        MOVEMENTFLAG_FORWARD | MOVEMENTFLAG_BACKWARD | MOVEMENTFLAG_STRAFE_LEFT | MOVEMENTFLAG_STRAFE_RIGHT |
+        MOVEMENTFLAG_FALLING | MOVEMENTFLAG_FALLING_FAR | MOVEMENTFLAG_ASCENDING | MOVEMENTFLAG_DESCENDING;
+
+    inline bool HasAnyFlightAura(Player const* player)
+    {
+        return player->HasAuraType(SPELL_AURA_FLY)
+            || player->HasAuraType(SPELL_AURA_MOD_INCREASE_FLIGHT_SPEED)
+            || player->HasAuraType(SPELL_AURA_MOD_INCREASE_MOUNTED_FLIGHT_SPEED)
+            || player->HasAuraType(SPELL_AURA_MOD_FLIGHT_SPEED_ALWAYS)
+            || player->HasAuraType(SPELL_AURA_MOD_MOUNTED_FLIGHT_SPEED_ALWAYS);
+    }
+
     inline bool IsGraceActive(uint32 nowMs, uint32 untilMs)
     {
         return untilMs != 0 && static_cast<int32>(untilMs - nowMs) > 0;
@@ -525,6 +538,17 @@ void AnticheatMgr::SpeedHackDetection(Player* player, AnticheatData& data, Movem
     int32 const signedTimeDiff = static_cast<int32>(movementInfo.time - data.speedBaseTime);
     if (signedTimeDiff < 0)
     {
+        // Track repeated client clock rollbacks (3+ in 3s) instead of letting spoofed -1ms timestamps reset baseline for free.
+        if (data.timeRollbackWindowMs == 0 || static_cast<int32>(nowMs - data.timeRollbackWindowMs) >= 3000)
+        {
+            data.timeRollbackWindowMs = nowMs;
+            data.timeRollbackCount = 1;
+        }
+        else if (++data.timeRollbackCount >= 3)
+        {
+            data.timeRollbackCount = 0;
+            BuildReport(player, SPEED_HACK_REPORT, Acore::StringFormat(" 时钟异常回退 差:{}ms 状态:{} 指令:{}", signedTimeDiff, FormatMovementFlags(movementInfo.flags), FormatMoveOpcode(opcode)), &data);
+        }
         data.SetSpeedBase(movementInfo.pos, movementInfo.time, mapId);
         finalizeFrame();
         return;
@@ -544,7 +568,8 @@ void AnticheatMgr::SpeedHackDetection(Player* player, AnticheatData& data, Movem
         if (!isMoving || isStartMove)
         {
             data.SetSpeedBase(movementInfo.pos, movementInfo.time, mapId);
-            if (data.overspeedDebt > 0.0f && timeDiff > 0)
+            // Only decay debt when actually stopped, so alternating START_FORWARD cannot drain overspeed debt.
+            if (!isMoving && data.overspeedDebt > 0.0f && timeDiff > 0)
                 data.overspeedDebt = std::max(0.0f, data.overspeedDebt - 1.5f * (static_cast<float>(timeDiff) * 0.001f));
         }
         finalizeFrame();
@@ -596,7 +621,7 @@ void AnticheatMgr::FlyHackDetection(Player* player, MovementInfo const& movement
             return;
     }
 
-    if (player->HasAuraType(SPELL_AURA_FLY) || player->HasAuraType(SPELL_AURA_MOD_INCREASE_MOUNTED_FLIGHT_SPEED) || player->HasAuraType(SPELL_AURA_MOD_FLIGHT_SPEED_ALWAYS))//overkill but wth
+    if (HasAnyFlightAura(player))
     {
         return;
     }
@@ -624,7 +649,11 @@ void AnticheatMgr::JumpHackDetection(Player* player, MovementInfo const& movemen
 
     if (data.GetLastOpcode() == MSG_MOVE_JUMP && opcode == MSG_MOVE_JUMP)
     {
-        BuildReport(player, JUMP_HACK_REPORT, Acore::StringFormat(" 连续跳跃 指令:{}", FormatMoveOpcode(opcode)), &data);
+        if (!player->IsInWater() && !player->IsFlying() && !HasAnyFlightAura(player)
+            && !movementInfo.HasMovementFlag(MOVEMENTFLAG_SWIMMING | MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_FLYING))
+        {
+            BuildReport(player, JUMP_HACK_REPORT, Acore::StringFormat(" 连续跳跃 指令:{}", FormatMoveOpcode(opcode)), &data);
+        }
         return;
     }
 
@@ -648,9 +677,7 @@ void AnticheatMgr::JumpHackDetection(Player* player, MovementInfo const& movemen
     if (player->IsInWater() || movementInfo.pos.GetPositionZ() < player->GetPositionZ())
         return;
 
-    if (player->HasAuraType(SPELL_AURA_FLY) || player->HasAuraType(SPELL_AURA_MOD_INCREASE_FLIGHT_SPEED)
-        || player->HasAuraType(SPELL_AURA_MOD_INCREASE_MOUNTED_FLIGHT_SPEED) || player->HasAuraType(SPELL_AURA_MOD_FLIGHT_SPEED_ALWAYS)
-        || player->HasAuraType(SPELL_AURA_MOD_MOUNTED_FLIGHT_SPEED_ALWAYS)
+    if (HasAnyFlightAura(player)
         || player->HasAuraType(SPELL_AURA_WATER_WALK) || player->HasAuraType(SPELL_AURA_FEATHER_FALL)
         || player->HasAuraType(SPELL_AURA_SAFE_FALL))
     {
@@ -697,12 +724,20 @@ void AnticheatMgr::TeleportPlaneHackDetection(Player* player, MovementInfo const
     if (liquidStatus == LIQUID_MAP_ABOVE_WATER)
         return;
 
-    if (movementInfo.HasMovementFlag(MOVEMENTFLAG_FALLING | MOVEMENTFLAG_SWIMMING))
+    if (movementInfo.HasMovementFlag(MOVEMENTFLAG_FALLING | MOVEMENTFLAG_SWIMMING | MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_FLYING | MOVEMENTFLAG_ASCENDING | MOVEMENTFLAG_DESCENDING))
         return;
 
-    // If he is flying we dont need to check
-    if (movementInfo.HasMovementFlag(MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_FLYING))
+    if (data.GetLastMovementInfo().HasMovementFlag(MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_FLYING | MOVEMENTFLAG_FALLING))
         return;
+
+    if (player->IsFlying() || player->IsFalling() || player->CanFly() || HasAnyFlightAura(player) || IsOnValidTransport(player, movementInfo))
+        return;
+
+    for (uint32 spellId : m_exemptFlyAuraIds)
+    {
+        if (player->HasAura(spellId))
+            return;
+    }
 
     // 光环例外检查
     for (uint32 spellId : m_exemptTeleportAuraIds)
@@ -723,16 +758,22 @@ void AnticheatMgr::TeleportPlaneHackDetection(Player* player, MovementInfo const
     }
 }
 
-void AnticheatMgr::ClimbHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data)
+void AnticheatMgr::ClimbHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, bool canTeleport)
 {
     if (!m_detectClimbHack)
         return;
 
     // in this case we don't care if they are "legal" flags, they are handled in another parts of the Anticheat Manager.
-    if (player->IsInWater() ||
+    if (canTeleport || player->CanKnockback() ||
+        player->IsInWater() ||
         player->IsFlying() ||
-        player->IsFalling())
+        player->IsFalling() ||
+        IsOnValidTransport(player, movementInfo) ||
+        IsOnValidTransport(player, data.GetLastMovementInfo()))
+    {
+        data.climbDebt = 0.0f;
         return;
+    }
 
     // If the player jumped, we dont want to check for climb hack
     // This can lead to false positives for climbing game objects legit
@@ -740,19 +781,46 @@ void AnticheatMgr::ClimbHackDetection(Player* player, MovementInfo const& moveme
         return;
 
     if (player->HasUnitMovementFlag(MOVEMENTFLAG_FALLING | MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_FLYING | MOVEMENTFLAG_SWIMMING))
+    {
+        data.climbDebt = 0.0f;
         return;
+    }
 
     Position const playerPos = player->GetPosition();
     float const diffz = movementInfo.pos.GetPositionZ() - playerPos.GetPositionZ();
-    if (diffz <= 1.87f)
+    if (diffz <= 0.35f)
+    {
+        data.climbDebt = std::max(0.0f, data.climbDebt - 0.5f);
         return;
+    }
 
     float const dist2d = movementInfo.pos.GetExactDist2d(&playerPos);
-    if (dist2d / diffz < 0.57735026919f) // 30 degrees
+    if (diffz > 1.87f)
     {
-        float const angleDeg = std::atan2(diffz, dist2d) * 57.29578f;
-        BuildReport(player, CLIMB_HACK_REPORT, Acore::StringFormat(" 爬升:{:.2f} 水平:{:.2f} 地面Z:{:.2f} 坡度:{:.1f}°", diffz, dist2d, player->GetFloorZ(), angleDeg), &data);
+        if (dist2d / diffz < 0.57735026919f) // 30 degrees from vertical (slope > 60 deg)
+        {
+            float const angleDeg = std::atan2(diffz, dist2d) * 57.29578f;
+            BuildReport(player, CLIMB_HACK_REPORT, Acore::StringFormat(" 爬升:{:.2f} 水平:{:.2f} 地面Z:{:.2f} 坡度:{:.1f}°", diffz, dist2d, player->GetFloorZ(), angleDeg), &data);
+        }
+        return;
     }
+
+    // Catch micro-step vertical wall-climbing staying under 1.87 yd per packet.
+    if (dist2d < 0.5f)
+    {
+        float const floorZ = player->GetFloorZ();
+        if (movementInfo.pos.GetPositionZ() > floorZ + 2.5f)
+        {
+            data.climbDebt += diffz;
+            if (data.climbDebt >= 3.5f)
+            {
+                BuildReport(player, CLIMB_HACK_REPORT, Acore::StringFormat(" 小步爬升累计:{:.2f} 离地:{:.2f}", data.climbDebt, movementInfo.pos.GetPositionZ() - floorZ), &data);
+                data.climbDebt = 0.0f;
+            }
+            return;
+        }
+    }
+    data.climbDebt = std::max(0.0f, data.climbDebt - 0.5f);
 }
 
 void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint32 nowMs)
@@ -784,9 +852,6 @@ void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo const& mov
         return;
     }
 
-    if (player->IsFalling())
-        return;
-
     // 光环例外检查
     for (uint32 spellId : m_exemptTeleportAuraIds)
     {
@@ -806,10 +871,9 @@ void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo const& mov
     if (player->IsBeingTeleported())
         return;
 
-    // Allow bounded packet-loss recovery only if player was already moving, both client & server clocks elapsed,
-    // effective window <= 3.5s (on-foot max ~30 yd < 50 yd), distance fits real speed, and cooldown >= 10s
-    // (defeats instant teleports, fake client timestamps, standing-then-teleport, and repeated lag-switch bursts).
-    if (lastMi.HasMovementFlag(MOVEMENTFLAG_MASK_MOVING) && lastMi.time != 0 && data.lastMoveServerTimeMs != 0)
+    // Allow bounded packet-loss recovery only if player was really moving (excludes PITCH_UP/DOWN & spoofed FALLING bypass),
+    // both client & server clocks elapsed, effective window <= 3.5s, distance fits real speed, and cooldown >= 10s.
+    if (lastMi.HasMovementFlag(REAL_MOVING_FLAGS) && lastMi.time != 0 && data.lastMoveServerTimeMs != 0)
     {
         int32 const clientDt = static_cast<int32>(movementInfo.time - lastMi.time);
         int32 const serverDt = static_cast<int32>(nowMs - data.lastMoveServerTimeMs);
@@ -832,6 +896,8 @@ void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo const& mov
         }
     }
 
+    float const dist2d = std::sqrt(xDiff * xDiff + yDiff * yDiff);
+    std::string tpDetail = Acore::StringFormat(" 位移xyz:{:.2f},{:.2f},{:.2f} 平面距:{:.2f}", newX - lastX, newY - lastY, newZ - lastZ, dist2d);
     if (player->duel)
     {
         Player* opponent = player->duel->Opponent;
@@ -840,24 +906,19 @@ void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo const& mov
 
         uint32 latency = player->GetSession()->GetLatency();
         std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMapId()) + " " + std::to_string(player->GetOrientation());
-        std::string goXYZ2 = ".go xyz " + std::to_string(opponent->GetPositionX()) + " " + std::to_string(opponent->GetPositionY()) + " " + std::to_string(opponent->GetPositionZ() + 1.0f) + " " + std::to_string(opponent->GetMapId()) + " " + std::to_string(opponent->GetOrientation());
         uint32 latency2 = opponent->GetSession()->GetLatency();
         DoToAllGMs([&](Player* p)
             {
                 ChatHandler chat(p->GetSession());
-                chat.PSendSysMessage("{} 决斗中疑似瞬移外挂 (延迟: {}ms)，对手 {} (延迟: {}ms)", chat.playerLink(player->GetName()), latency, chat.playerLink(opponent->GetName()), latency2);
+                chat.PSendSysMessage("{} 决斗中疑似瞬移外挂 (延迟: {}ms)，对手 {} (延迟: {}ms){}", chat.playerLink(player->GetName()), latency, chat.playerLink(opponent->GetName()), latency2, tpDetail);
             });
 
-        LOG_INFO("anticheat.module", "AnticheatMgr:: DUEL ALERT Teleport-Hack detected player {} ({}) while dueling {} - Latency: {} ms - IP: {} - GPS Diff X: {} Y: {} Z: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), opponent->GetName(), latency, player->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ);
-        LOG_INFO("anticheat.module", "AnticheatMgr:: DUEL ALERT Teleport-Hack detected player {} ({}) while dueling {} - Latency: {} ms - IP: {} - GPS Diff X: {} Y: {} Z: {} - Cheat Flagged At: {}", opponent->GetName(), opponent->GetGUID().ToString(), player->GetName(), latency2, opponent->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ2);
-        float const dist2d = std::sqrt(xDiff * xDiff + yDiff * yDiff);
-        std::string tpDetail = Acore::StringFormat(" 位移xyz:{:.2f},{:.2f},{:.2f} 平面距:{:.2f}", newX - lastX, newY - lastY, newZ - lastZ, dist2d);
-        BuildReport(player, TELEPORT_HACK_REPORT, tpDetail, &data);
-        BuildReport(opponent, TELEPORT_HACK_REPORT, " 决斗关联" + tpDetail);
+        LOG_INFO("anticheat.module", "AnticheatMgr:: DUEL ALERT Teleport-Hack detected player {} ({}) while dueling {} ({}) - Latency: {} ms (opp: {} ms) - IP: {} - GPS Diff X: {:.2f} Y: {:.2f} Z: {:.2f} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), opponent->GetName(), opponent->GetGUID().ToString(), latency, latency2, player->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ);
+        BuildReport(player, TELEPORT_HACK_REPORT, " 决斗中" + tpDetail, &data);
+        return;
     }
 
-    float const dist2d = std::sqrt(xDiff * xDiff + yDiff * yDiff);
-    BuildReport(player, TELEPORT_HACK_REPORT, Acore::StringFormat(" 位移xyz:{:.2f},{:.2f},{:.2f} 平面距:{:.2f}", newX - lastX, newY - lastY, newZ - lastZ, dist2d), &data);
+    BuildReport(player, TELEPORT_HACK_REPORT, tpDetail, &data);
 }
 
 void AnticheatMgr::IgnoreControlHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, bool canTeleport, uint32 nowMs)
@@ -909,7 +970,7 @@ void AnticheatMgr::GravityHackDetection(Player* player, MovementInfo const& move
     if (!m_detectGravityHack)
         return;
 
-    if (player->HasAuraType(SPELL_AURA_FEATHER_FALL))
+    if (player->HasAuraType(SPELL_AURA_FEATHER_FALL) || player->HasAuraType(SPELL_AURA_SAFE_FALL) || IsOnValidTransport(player, movementInfo))
         return;
 
     if (data.GetLastOpcode() == MSG_MOVE_JUMP)
@@ -923,102 +984,99 @@ void AnticheatMgr::GravityHackDetection(Player* player, MovementInfo const& move
 
 void AnticheatMgr::WalkOnWaterHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint8 liquidStatus, bool moved2d)
 {
-    if (!m_detectWaterWalkHack)
+    if (!m_detectWaterWalkHack || !moved2d)
         return;
 
-    // We don't need to check for a water walking hack if the player hasn't moved
-    // This is necessary since MovementHandler fires if you rotate the camera in place
-    if (!moved2d)
-        return;
-
-    if (liquidStatus == LIQUID_MAP_WATER_WALK && !player->IsFlying())
-    {
-        if (!data.GetLastMovementInfo().HasMovementFlag(MOVEMENTFLAG_WATERWALKING) && !movementInfo.HasMovementFlag(MOVEMENTFLAG_WATERWALKING))
-        {
-            BuildReport(player, WALK_WATER_HACK_REPORT, Acore::StringFormat(" 水面行走无标志 状态:{}", FormatMovementFlags(movementInfo.flags)), &data);
-        }
-    }
-
-    // ghost can water walk
-    if (player->HasAuraType(SPELL_AURA_GHOST))
-        return;
-
-    // Prevents the False Positive for water walking when you ressurrect.
-    if (data.GetLastOpcode() == MSG_DELAY_GHOST_TELEPORT)
-        return;
-
-    if (data.GetLastMovementInfo().HasMovementFlag(MOVEMENTFLAG_WATERWALKING) && movementInfo.HasMovementFlag(MOVEMENTFLAG_WATERWALKING))
-    {
-        if (player->HasAuraType(SPELL_AURA_WATER_WALK) || player->HasAuraType(SPELL_AURA_FEATHER_FALL) ||
-            player->HasAuraType(SPELL_AURA_SAFE_FALL))
-        {
-            return;
-        }
-    }
-    else if (!data.GetLastMovementInfo().HasMovementFlag(MOVEMENTFLAG_WATERWALKING) && !movementInfo.HasMovementFlag(MOVEMENTFLAG_WATERWALKING))
+    // Ghost, recent resurrect, flight, and water-walk/slow-fall auras must run before any water-walk check.
+    if (player->IsFlying() || HasAnyFlightAura(player)
+        || player->HasAuraType(SPELL_AURA_GHOST)
+        || player->HasAuraType(SPELL_AURA_WATER_WALK)
+        || player->HasAuraType(SPELL_AURA_FEATHER_FALL)
+        || player->HasAuraType(SPELL_AURA_SAFE_FALL)
+        || data.GetLastOpcode() == MSG_DELAY_GHOST_TELEPORT)
     {
         return;
     }
 
-    BuildReport(player, WALK_WATER_HACK_REPORT, Acore::StringFormat(" 水行标志异常 上包:{} 当前:{} 状态:{}",
-        data.GetLastMovementInfo().HasMovementFlag(MOVEMENTFLAG_WATERWALKING) ? 1 : 0,
-        movementInfo.HasMovementFlag(MOVEMENTFLAG_WATERWALKING) ? 1 : 0,
-        FormatMovementFlags(movementInfo.flags)), &data);
+    bool const lastWaterWalk = data.GetLastMovementInfo().HasMovementFlag(MOVEMENTFLAG_WATERWALKING);
+    bool const currWaterWalk = movementInfo.HasMovementFlag(MOVEMENTFLAG_WATERWALKING);
+
+    // Sustained WATERWALKING without a valid aura.
+    if (lastWaterWalk && currWaterWalk)
+    {
+        BuildReport(player, WALK_WATER_HACK_REPORT, Acore::StringFormat(" 无光环持续水行 状态:{}", FormatMovementFlags(movementInfo.flags)), &data);
+        return;
+    }
+
+    // Gliding flat on the water-walk surface without the flag or aura (ignores splashing / flag toggle transitions).
+    if (liquidStatus == LIQUID_MAP_WATER_WALK && !lastWaterWalk && !currWaterWalk
+        && data.GetLastMovementInfo().pos.GetPositionZ() == movementInfo.pos.GetPositionZ())
+    {
+        BuildReport(player, WALK_WATER_HACK_REPORT, Acore::StringFormat(" 水面平走无标志 状态:{}", FormatMovementFlags(movementInfo.flags)), &data);
+    }
 }
 
 void AnticheatMgr::ZAxisHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint8 liquidStatus, bool moved2d)
 {
-    if (!m_detectZaxisHack)
+    // Ordered cheapest/highest-rejection first so aura/area/terrain lookups only run on flat elevated movement.
+    if (!m_detectZaxisHack || !moved2d)
         return;
 
-    // If he is flying we dont need to check
-    if (movementInfo.HasMovementFlag(MOVEMENTFLAG_CAN_FLY))
+    if (data.GetLastMovementInfo().pos.GetPositionZ() != movementInfo.pos.GetPositionZ())
         return;
 
-    if (movementInfo.HasMovementFlag(MOVEMENTFLAG_FLYING))
+    if (movementInfo.HasMovementFlag(MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_FLYING | MOVEMENTFLAG_WATERWALKING))
         return;
 
-    // If the player is allowed to waterwalk (or he is dead because he automatically waterwalks then) we dont need to check any further
-    // We also stop if the player is in water, because otherwise you get a false positive for swimming
-    if (movementInfo.HasMovementFlag(MOVEMENTFLAG_WATERWALKING) || player->IsInWater() || !player->IsAlive())
+    // Boats, docks, and game objects over water commonly report LIQUID_MAP_ABOVE_WATER.
+    if (liquidStatus == LIQUID_MAP_ABOVE_WATER)
         return;
 
-    // We exempt select areas found in 335 to prevent false hack hits
+    if (!player->IsAlive() || player->IsInWater())
+        return;
+
+    if (HasAnyFlightAura(player) || player->HasAuraType(SPELL_AURA_FEATHER_FALL) || player->HasAuraType(SPELL_AURA_SAFE_FALL))
+        return;
+
+    if (IsOnValidTransport(player, movementInfo))
+        return;
+
+    for (uint32 spellId : m_exemptFlyAuraIds)
+        if (player->HasAura(spellId))
+            return;
+    for (uint32 spellId : m_exemptTeleportAuraIds)
+        if (player->HasAura(spellId))
+            return;
+
+    // Exempt select 3.3.5 areas with known bridge/platform height gaps.
     switch (player->GetAreaId())
     {
         case 10:    // Duskwood bridge
         case 40:    // Westfall bridge
         case 321:   // Hammerfall wooden balcony
-        case 495:   // Ring of Judgement just being in the area false flags
-        case 721:   // Gnomeregan, some corridor inside the instance, .go xyz -466.640076 260.263092 -208.009796
-        case 796:   // Scarlet Monastery, armory, .go xyz 1744.680786 -364.786957 8.011654
-        case 3789:  // Shadow Labyrinth, boxes inside the instance, .go xyz -409.122559 -120.865135 15.713029
-        case 3847:  // Botanica, Laj's platform, .go xyz -204.576462 391.573334 -11.178043
-        case 4161:  // Wymrest Temple just being in the area false flags
-        case 4273:  // Celestial Planetarium Observer Battle has a narrow path that false flags
+        case 495:   // Ring of Judgement
+        case 721:   // Gnomeregan corridor
+        case 796:   // Scarlet Monastery armory
+        case 3789:  // Shadow Labyrinth boxes
+        case 3847:  // Botanica Laj's platform
+        case 4161:  // Wyrmrest Temple
+        case 4273:  // Celestial Planetarium
             return;
         default:
             break;
     }
 
-    // We want to exclude this LiquidStatus from detection because it leads to false positives on boats, docks etc.
-    // Basically everytime you stand on a game object in water
-    if (liquidStatus == LIQUID_MAP_ABOVE_WATER)
+    float const playerZ = player->GetPositionZ();
+    float const floorZ = player->GetFloorZ();
+    if (playerZ < floorZ + 2.5f)
         return;
 
-    // We don't need to check for a ignore z if the player hasn't moved
-    // This is necessary since MovementHandler fires if you rotate the camera in place
-    if (!moved2d)
+    // Second pass with GetMapHeight to catch static M2 bridges/walkways/towers missed by GetFloorZ().
+    float const mapHeight = player->GetMapHeight(player->GetPositionX(), player->GetPositionY(), playerZ);
+    if (playerZ < mapHeight + 2.5f)
         return;
 
-    // This is Black Magic. Check only for x and y difference but no z difference that is greater then or equal to z +2.5 of the ground
-    if (data.GetLastMovementInfo().pos.GetPositionZ() == movementInfo.pos.GetPositionZ())
-    {
-        float const floorZ = player->GetFloorZ();
-        float const playerZ = player->GetPositionZ();
-        if (playerZ >= floorZ + 2.5f)
-            BuildReport(player, ZAXIS_HACK_REPORT, Acore::StringFormat(" 玩家Z:{:.2f} 地面Z:{:.2f} 离地:{:.2f}", playerZ, floorZ, playerZ - floorZ), &data);
-    }
+    BuildReport(player, ZAXIS_HACK_REPORT, Acore::StringFormat(" 玩家Z:{:.2f} 地面Z:{:.2f} 离地:{:.2f}", playerZ, mapHeight, playerZ - mapHeight), &data);
 }
 
 // basic detection
@@ -1043,22 +1101,49 @@ void AnticheatMgr::AntiSwimHackDetection(Player* player, MovementInfo const& mov
 }
 
 // basic detection
-void AnticheatMgr::AntiKnockBackHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data)
+void AnticheatMgr::AntiKnockBackHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint32 nowMs)
 {
     if (!m_antiKnockBack)
         return;
 
-    //if a knockback helper is not passed then we ignore
-    //if player has root state we ignore, knock back does not break root
+    // If no knockback is pending or player is rooted, clear any prior grace window and skip.
     if (!player->CanKnockback() || player->HasUnitState(UNIT_STATE_ROOT))
+    {
+        data.knockbackGraceUntil = 0;
+        return;
+    }
+
+    // First packet after SMSG_MOVE_KNOCK_BACK: record start pos and start bounded grace to absorb in-flight packets.
+    if (data.knockbackGraceUntil == 0)
+    {
+        if (movementInfo.pos.GetExactDistSq(data.GetLastMovementInfo().pos) > 0.25f)
+        {
+            player->SetCanKnockback(false);
+            return;
+        }
+        uint32 const latency = player->GetSession() ? player->GetSession()->GetLatency() : 0;
+        uint32 const graceMs = std::clamp<uint32>(latency * 2u + 300u, 500u, 2000u);
+        data.knockbackGraceUntil = nowMs + graceMs;
+        if (data.knockbackGraceUntil == 0)
+            data.knockbackGraceUntil = 1;
+        data.knockbackStartPos = movementInfo.pos;
+        return;
+    }
+
+    if (movementInfo.pos.GetExactDistSq(data.knockbackStartPos) > 0.25f)
+    {
+        player->SetCanKnockback(false);
+        data.knockbackGraceUntil = 0;
+        return;
+    }
+
+    if (IsGraceActive(nowMs, data.knockbackGraceUntil))
         return;
 
-    if (movementInfo.pos == data.GetLastMovementInfo().pos)
-    {
-        BuildReport(player, ANTIKNOCK_BACK_HACK_REPORT, Acore::StringFormat(" 击退未位移 xyz:{:.2f},{:.2f},{:.2f}", movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ()), &data);
-    }
-    else if (player->CanKnockback())
-        player->SetCanKnockback(false);
+    // Grace expired with no meaningful knockback displacement: report once and clear flag to avoid spam.
+    BuildReport(player, ANTIKNOCK_BACK_HACK_REPORT, Acore::StringFormat(" 击退未位移 xyz:{:.2f},{:.2f},{:.2f}", movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ()), &data);
+    player->SetCanKnockback(false);
+    data.knockbackGraceUntil = 0;
 }
 
 // basic detection

@@ -84,6 +84,7 @@ public:
         isAirborne = false;
         airborneSpeedRate = 0.0f;
         overspeedDebt = 0.0f;
+        climbDebt = 0.0f;
     }
 
     void SetSpeedBase(Position const& pos, uint32 timeMs, uint32 mapId)
@@ -105,9 +106,14 @@ public:
     uint32 externalSpeedGraceUntil = 0;
     uint32 rootGraceUntil = 0;
     Position rootAnchorPos;
+    uint32 knockbackGraceUntil = 0;
+    Position knockbackStartPos;
     uint32 lastMoveServerTimeMs = 0;
     uint32 lastTeleportLagExemptMs = 0;
+    uint32 timeRollbackWindowMs = 0;
+    uint32 timeRollbackCount = 0;
     float overspeedDebt = 0.0f;
+    float climbDebt = 0.0f;
     uint8 lastSpeedMoveType = 1; // MOVE_RUN
     bool hasSpeedBase = false;
     bool isAirborne = false;
