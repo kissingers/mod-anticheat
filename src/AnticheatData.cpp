@@ -27,6 +27,7 @@
 AnticheatData::AnticheatData()
 {
     lastOpcode = 0;
+    lastMapId = 0;
     lastSpeedRate = 0.0f;
     totalReports = 0;
     for (uint8 i = 0; i < MAX_REPORT_TYPES; i++)

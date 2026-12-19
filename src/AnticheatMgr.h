@@ -51,8 +51,7 @@ enum ReportTypes : uint8
     GRAVITY_HACK_REPORT = 10,
     ANTIKNOCK_BACK_HACK_REPORT = 11,
     NO_FALL_DAMAGE_HACK_REPORT = 12,
-    OP_ACK_HACK_REPORT = 13,
-    COUNTER_MEASURES_REPORT = 14
+    OP_ACK_HACK_REPORT = 13
    // MAX_REPORT_TYPES
 };
 
@@ -95,6 +94,10 @@ class AnticheatMgr
         void SavePlayerDataDaily(Player* player);
         void HandlePlayerLogin(Player* player);
         void HandlePlayerLogout(Player* player);
+        void HandlePlayerSpellCast(Player* player, uint32 spellId);
+        void HandlePlayerBeforeTeleport(Player* player);
+        void HandlePlayerMapChanged(Player* player);
+        void HandlePlayerUnderAckMount(Player* player);
         void AckUpdate(Player* player, uint32 diff);
         void DoActions(Player* player);
 
@@ -127,8 +130,12 @@ class AnticheatMgr
         //为了跨class读写,从private改为public,因为AnticheatScripts.cpp中需要访问
         AnticheatPlayersDataMap m_Players;
 
+        // Cached config flags to avoid per-packet hash lookups
+        [[nodiscard]] bool IsEnabled() const { return m_enabled; }
+        [[nodiscard]] bool IsEnabledOnGmAccounts() const { return m_enabledOnGmAccounts; }
+
 private:
-        void SpeedHackDetection(Player* player, MovementInfo movementInfo);
+        void SpeedHackDetection(Player* player, AnticheatData& data, MovementInfo const& movementInfo, uint32 opcode, bool canTeleport);
         void FlyHackDetection(Player* player, MovementInfo movementInfo);
         void JumpHackDetection(Player* player, MovementInfo movementInfo, uint32 opcode);
         void TeleportPlaneHackDetection(Player* player, MovementInfo, uint32 opcode);
@@ -142,23 +149,34 @@ private:
         void AntiKnockBackHackDetection(Player* player, MovementInfo movementInfo);
         void NoFallDamageDetection(Player* player, MovementInfo movementInfo);
         void BGreport(Player* player, MovementInfo movementInfo);
-        void CheckStartPositions(Player* player, MovementInfo movementInfo);
         void BGStartExploit(Player* player, MovementInfo movementInfo);
-        void BuildReport(Player* player, ReportTypes reportType, Optional<MovementInfo> optMovementInfo, float speedRate = 0.0f, float clientSpeedRate = 0.0f);
+        void BuildReport(Player* player, ReportTypes reportType, Optional<MovementInfo> optMovementInfo, float speedRate = 0.0f, float clientSpeedRate = 0.0f, std::string const& extraInfo = "");
         bool MustCheckTempReports(ReportTypes type);
         void SendMiddleScreenGMMessage(std::string str);
 
         [[nodiscard]] uint32 GetAlertFrequencyConfigFromReportType(ReportTypes reportType);
         [[nodiscard]] uint32 GetMinimumReportInChatThresholdConfigFromReportType(ReportTypes reportType);
         [[nodiscard]] uint32 GetMaximumReportInChatThresholdConfigFromReportType(ReportTypes reportType);
-        void BuildAndSendReportToIngameGameMasters(Player* player, ReportTypes reportType, Optional<MovementInfo> optMovementInfo, float speedRate = 0.0f, float clientSpeedRate = 0.0f);
+        void BuildAndSendReportToIngameGameMasters(Player* player, ReportTypes reportType, Optional<MovementInfo> optMovementInfo, float speedRate = 0.0f, float clientSpeedRate = 0.0f, std::string const& extraInfo = "");
 
         [[nodiscard]] uint32 GetTeleportSkillCooldownDurationInMS(Player* player) const;
         [[nodiscard]] float GetTeleportSkillDistanceInYards(Player* player) const;
         [[nodiscard]] float GetPlayerCurrentSpeedRate(Player* player) const;
+        [[nodiscard]] bool IsOnValidTransport(Player* player, MovementInfo const& movementInfo) const;
         uint32 _updateCheckTimer = 4000;
-        std::array<Position, PVP_TEAMS_COUNT> _startPosition;
-        Position const* GetTeamStartPosition(TeamId teamId) const;
+
+        // Cached configuration (refreshed in LoadConfig)
+        bool m_enabled = true;
+        bool m_enabledOnGmAccounts = false;
+        bool m_detectSpeedHack = true;
+        bool m_writeLog = false;
+        float m_speedAllowedMultiplier = 1.08f;
+        uint32 m_reportsForKick = 30;
+        bool m_announceKick = false;
+        uint32 m_reportsForJail = 50;
+        bool m_announceJail = false;
+        uint32 m_reportsForBan = 70;
+        bool m_announceBan = false;
 };
 
 #define sAnticheatMgr AnticheatMgr::instance()

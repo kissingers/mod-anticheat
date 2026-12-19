@@ -27,7 +27,7 @@
 
 #include "AnticheatMgr.h"
 
-#define MAX_REPORT_TYPES 15
+#define MAX_REPORT_TYPES 14
 
 class AnticheatData
 {
@@ -44,7 +44,7 @@ public:
     void SetLastMovementInfo(MovementInfo& moveInfo);
 
     [[nodiscard]] uint32 GetLastMapId() const { return lastMapId; }
-    void SetLastMapId(float mapId) { lastMapId = mapId; }
+    void SetLastMapId(uint32 mapId) { lastMapId = mapId; }
 
     [[nodiscard]] float GetLastSpeedRate() const { return lastSpeedRate; }
     void SetLastSpeedRate(float speedRate) { lastSpeedRate = speedRate; }
@@ -74,6 +74,45 @@ public:
 
     [[nodiscard]] bool GetJustUsedMovementSpell() const { return justUsedMovementSpell; }
     void SetJustUsedMovementSpell(bool value) { justUsedMovementSpell = value; }
+
+    [[nodiscard]] uint32 GetKickCount() const { return kickCount; }
+    void SetKickCount(uint32 count) { kickCount = count; }
+
+    [[nodiscard]] uint32 GetJailCount() const { return jailCount; }
+    void SetJailCount(uint32 count) { jailCount = count; }
+
+    [[nodiscard]] uint32 GetBanCount() const { return banCount; }
+    void SetBanCount(uint32 count) { banCount = count; }
+
+    void ResetSpeedBase()
+    {
+        hasSpeedBase = false;
+        isAirborne = false;
+        airborneSpeedRate = 0.0f;
+        overspeedDebt = 0.0f;
+    }
+
+    void SetSpeedBase(Position const& pos, uint32 timeMs, uint32 mapId)
+    {
+        speedBasePos = pos;
+        speedBaseTime = timeMs;
+        speedBaseMapId = mapId;
+        hasSpeedBase = true;
+    }
+
+    // Lightweight inline speed state (zero heap allocation)
+    Position speedBasePos;
+    uint32 speedBaseTime = 0;
+    uint32 speedBaseMapId = 0;
+    float speedGraceRate = 0.0f;
+    uint32 speedGraceUntil = 0;
+    float airborneSpeedRate = 0.0f;
+    float lastSpeedModeRate = 0.0f;
+    uint32 externalSpeedGraceUntil = 0;
+    float overspeedDebt = 0.0f;
+    uint8 lastSpeedMoveType = 1; // MOVE_RUN
+    bool hasSpeedBase = false;
+    bool isAirborne = false;
 private:
     uint32 lastOpcode;
     MovementInfo lastMovementInfo;
@@ -87,6 +126,9 @@ private:
     uint32 tempReportsTimer[MAX_REPORT_TYPES];
     bool hasDailyReport;
     bool justUsedMovementSpell;
+    uint32 kickCount = 0;
+    uint32 jailCount = 0;
+    uint32 banCount = 0;
 };
 
 #endif

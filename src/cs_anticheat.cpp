@@ -201,7 +201,6 @@ public:
             ObjectGuid guid = player->GetGUID();
             uint32 latency = playerTarget->GetSession()->GetLatency();
 
-            const char* counterMeasureTemplate;
             const char* lineTemplate_u;
             const char* lineTemplate_s;
             const char* lineSeparator;
@@ -211,7 +210,6 @@ public:
             const char* averageTotalTemplate;
             if (handler->IsConsole())
             {
-                counterMeasureTemplate = "Counter Measures Deployed: %u";
                 lineTemplate_u = "%s Reports: %u";
                 lineTemplate_s = "%s: %s";
                 lineSeparator = "-----------------------------------------------------------------";
@@ -222,7 +220,6 @@ public:
             }
             else
             {
-                counterMeasureTemplate = "|cffff0000Counter Measures Deployed:|cffffff00 %u";
                 lineTemplate_u = "|cffff0000%s Reports:|cffffff00 %u";
                 lineTemplate_s = "|cffff0000%s:|cffffff00 %s";
                 lineSeparator = "|cFFFFA500-----------------------------------------------------------------";
@@ -288,9 +285,7 @@ public:
 
             float average = sAnticheatMgr->GetAverage(guid);
             uint32 total_reports = sAnticheatMgr->GetTotalReports(guid);
-            uint32 counter_measures_reports = sAnticheatMgr->GetTypeReports(guid, COUNTER_MEASURES_REPORT);
 
-            handler->PSendSysMessage(counterMeasureTemplate, counter_measures_reports);
             handler->PSendSysMessage(averageTotalTemplate, average, total_reports);
 
             if (uint32 speed_reports = sAnticheatMgr->GetTypeReports(guid, SPEED_HACK_REPORT))

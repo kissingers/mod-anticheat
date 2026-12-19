@@ -39,7 +39,15 @@ Seconds lastIterationPlayer = GameTime::GetUptime() + 30s; //TODO: change 30 sec
 class AnticheatPlayerScript : public PlayerScript
 {
 public:
-    AnticheatPlayerScript() : PlayerScript("AnticheatPlayerScript", { PLAYERHOOK_ON_LOGOUT, PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_UPDATE, PLAYERHOOK_ON_SPELL_CAST }) { }
+    AnticheatPlayerScript() : PlayerScript("AnticheatPlayerScript", {
+        PLAYERHOOK_ON_LOGOUT,
+        PLAYERHOOK_ON_LOGIN,
+        PLAYERHOOK_ON_UPDATE,
+        PLAYERHOOK_ON_SPELL_CAST,
+        PLAYERHOOK_ON_BEFORE_TELEPORT,
+        PLAYERHOOK_ON_MAP_CHANGED,
+        PLAYERHOOK_ANTICHEAT_SET_UNDER_ACK_MOUNT
+    }) { }
 
     void OnPlayerLogout(Player* player) override
     {
@@ -56,31 +64,36 @@ public:
 
     void OnPlayerUpdate(Player* player, uint32 diff) override
     {
-        if (sConfigMgr->GetOption<bool>("Anticheat.OpAckOrderHack", true) && sConfigMgr->GetOption<bool>("Anticheat.Enabled", true))
+        if (sAnticheatMgr->IsEnabled() && sConfigMgr->GetOption<bool>("Anticheat.OpAckOrderHack", true))
             sAnticheatMgr->AckUpdate(player, diff);
     }
 
-    // 例外使用白名单内技能导致的误判，遍历配置白名单，命中则打上“刚使用过位移技能”标记
+    // 例外使用白名单内技能导致的误判，遍历配置白名单，命中则给予短时效宽限
     void OnPlayerSpellCast(Player* player, Spell* spell, bool /*skipCheck*/) override
     {
-        if (!sConfigMgr->GetOption<bool>("Anticheat.Enabled", true))
+        if (!sAnticheatMgr->IsEnabled() || !player || !spell || !spell->GetSpellInfo())
             return;
 
-        if (!player || !spell || !spell->GetSpellInfo())
-            return;
+        sAnticheatMgr->HandlePlayerSpellCast(player, spell->GetSpellInfo()->Id);
+    }
 
-        uint32 spellId = spell->GetSpellInfo()->Id;
-        ObjectGuid key = player->GetGUID();
+    bool OnPlayerBeforeTeleport(Player* player, uint32 /*mapid*/, float /*x*/, float /*y*/, float /*z*/, float /*orientation*/, uint32 /*options*/, Unit* /*target*/) override
+    {
+        if (player && sAnticheatMgr->IsEnabled())
+            sAnticheatMgr->HandlePlayerBeforeTeleport(player);
+        return true;
+    }
 
-        // 直接访问 public 成员变量
-        for (uint32 exemptId : sAnticheatMgr->m_exemptCastSpellIds)
-        {
-            if (spellId == exemptId)
-            {
-                sAnticheatMgr->m_Players[key].SetJustUsedMovementSpell(true);
-                break;
-            }
-        }
+    void OnPlayerMapChanged(Player* player) override
+    {
+        if (player && sAnticheatMgr->IsEnabled())
+            sAnticheatMgr->HandlePlayerMapChanged(player);
+    }
+
+    void AnticheatSetUnderACKmount(Player* player) override
+    {
+        if (player && sAnticheatMgr->IsEnabled())
+            sAnticheatMgr->HandlePlayerUnderAckMount(player);
     }
 };
 
@@ -131,7 +144,7 @@ public:
 
     void OnPlayerMove(Player* player, MovementInfo mi, uint32 opcode) override
     {
-        if (!player->GetSession()->IsGMAccount() || sConfigMgr->GetOption<bool>("Anticheat.EnabledOnGmAccounts", false))
+        if (sAnticheatMgr->IsEnabled() && (!player->GetSession()->IsGMAccount() || sAnticheatMgr->IsEnabledOnGmAccounts()))
             sAnticheatMgr->StartHackDetection(player, mi, opcode);
     }
 };
