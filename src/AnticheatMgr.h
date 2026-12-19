@@ -131,12 +131,12 @@ private:
         void NoFallDamageDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint8 liquidStatus);
         void BGreport(Player* player, MovementInfo const& movementInfo, AnticheatData& data);
         void BGStartExploit(Player* player, MovementInfo const& movementInfo, AnticheatData& data);
-        void BuildReport(Player* player, ReportTypes reportType, Optional<MovementInfo> const& optMovementInfo, float speedRate = 0.0f, float clientSpeedRate = 0.0f, std::string const& extraInfo = "", AnticheatData* dataPtr = nullptr);
+        void BuildReport(Player* player, ReportTypes reportType, std::string const& detail = "", AnticheatData* dataPtr = nullptr);
         bool MustCheckTempReports(ReportTypes type);
         void SendMiddleScreenGMMessage(std::string str);
 
         [[nodiscard]] uint32 GetAlertFrequencyConfigFromReportType(ReportTypes reportType) const;
-        void BuildAndSendReportToIngameGameMasters(Player* player, AnticheatData const& data, ReportTypes reportType, Optional<MovementInfo> const& optMovementInfo, float speedRate = 0.0f, float clientSpeedRate = 0.0f, std::string const& extraInfo = "");
+        void BuildAndSendReportToIngameGameMasters(Player* player, AnticheatData const& data, ReportTypes reportType, std::string const& detail);
 
         [[nodiscard]] bool IsOnValidTransport(Player* player, MovementInfo const& movementInfo) const;
 

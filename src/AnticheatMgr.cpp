@@ -31,6 +31,7 @@
 #include "Player.h"
 #include "Configuration/Config.h"
 #include "SpellAuras.h"
+#include "SpellAuraEffects.h"
 #include "StringFormat.h"
 #include "DatabaseEnv.h"
 #include "WorldSessionMgr.h"
@@ -255,7 +256,7 @@ uint32 AnticheatMgr::GetAlertFrequencyConfigFromReportType(ReportTypes reportTyp
     return 1;
 }
 
-void AnticheatMgr::BuildAndSendReportToIngameGameMasters(Player* player, AnticheatData const& data, ReportTypes reportType, Optional<MovementInfo> const& optMovementInfo, float speedRate, float clientSpeedRate, std::string const& extraInfo)
+void AnticheatMgr::BuildAndSendReportToIngameGameMasters(Player* player, AnticheatData const& data, ReportTypes reportType, std::string const& detail)
 {
     uint32 const counter = data.GetTypeReports(reportType);
     uint32 const totalReports = data.GetTotalReports();
@@ -265,36 +266,18 @@ void AnticheatMgr::BuildAndSendReportToIngameGameMasters(Player* player, Antiche
     if (counter > 0 && (counter - 1) % alertFreq == 0)
     {
         const char* reportName = GetReportNameFromReportType(reportType);
-        SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] 疑似外挂！类型: " + reportName + " (第" + std::to_string(counter) + "次)");
-
-        uint32 latency = player->GetSession()->GetLatency();
         std::string const& playerName = player->GetName();
+        uint32 const latency = player->GetSession()->GetLatency();
+        SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + playerName + "|cFF00FFFF] 疑似外挂！类型: " + reportName + " (第" + std::to_string(counter) + "次)");
+
         std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMapId()) + " " + std::to_string(player->GetOrientation());
-        if (optMovementInfo.has_value())
-        {
-            Position lastPosition = data.GetLastMovementInfo().pos;
-            Position position = optMovementInfo.value().pos;
-            float xDiff = lastPosition.GetPositionX() - position.GetPositionX();
-            float yDiff = lastPosition.GetPositionY() - position.GetPositionY();
-            float zDiff = lastPosition.GetPositionZ() - position.GetPositionZ();
-            LOG_INFO("anticheat.module", "AnticheatMgr:: {} detected player {} ({}) #{} (total: {}) - Measured {:.2f} vs Allowed {:.2f}{} - Latency: {} ms - IP: {} - GPS Diff X: {:.2f} Y: {:.2f} Z: {:.2f} - Cheat Flagged At: {}",
-                reportName, playerName, player->GetGUID().ToString(), counter, totalReports, clientSpeedRate, speedRate, extraInfo, latency, player->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ);
-            DoToAllGMs([&](Player* p)
-                {
-                    ChatHandler chat(p->GetSession());
-                    chat.PSendSysMessage("{} 命中反外挂类型 {} 第{}次(累计{}) 延迟: {}ms 距离xyz: {:.2f},{:.2f},{:.2f} 服务端限速 {:.2f} 玩家速度 {:.2f}{}", chat.playerLink(playerName), reportName, counter, totalReports, latency, xDiff, yDiff, zDiff, speedRate, clientSpeedRate, extraInfo);
-                });
-        }
-        else
-        {
-            LOG_INFO("anticheat.module", "AnticheatMgr:: {} detected player {} ({}) #{} (total: {}) - Measured {:.2f} vs Allowed {:.2f}{} - Latency: {} ms - IP: {} - Cheat Flagged At: {}",
-                reportName, playerName, player->GetGUID().ToString(), counter, totalReports, clientSpeedRate, speedRate, extraInfo, latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-            DoToAllGMs([&](Player* p)
-                {
-                    ChatHandler chat(p->GetSession());
-                    chat.PSendSysMessage("{} 命中反外挂类型 {} 第{}次(累计{}) 延迟: {}ms 服务端限速 {:.2f} 玩家速度 {:.2f}{}", chat.playerLink(playerName), reportName, counter, totalReports, latency, speedRate, clientSpeedRate, extraInfo);
-                });
-        }
+        LOG_INFO("anticheat.module", "AnticheatMgr:: {} detected player {} ({}) #{} (total: {}) - Latency: {} ms - IP: {}{} - Cheat Flagged At: {}",
+            reportName, playerName, player->GetGUID().ToString(), counter, totalReports, latency, player->GetSession()->GetRemoteAddress().c_str(), detail, goXYZ);
+        DoToAllGMs([&](Player* p)
+            {
+                ChatHandler chat(p->GetSession());
+                chat.PSendSysMessage("{} 命中反外挂类型 {} 第{}次(累计{}) 延迟: {}ms{}", chat.playerLink(playerName), reportName, counter, totalReports, latency, detail);
+            });
     }
 }
 
@@ -347,11 +330,83 @@ namespace
     {
         switch (moveType)
         {
-            case MOVE_WALK:   return "WALK";
-            case MOVE_RUN:    return "RUN";
-            case MOVE_SWIM:   return "SWIM";
-            case MOVE_FLIGHT: return "FLIGHT";
-            default:          return "OTHER";
+            case MOVE_WALK:   return "走";
+            case MOVE_RUN:    return "跑";
+            case MOVE_SWIM:   return "游";
+            case MOVE_FLIGHT: return "飞";
+            default:          return "其他";
+        }
+    }
+
+    // Cold-path formatters (only called when a cheat alert fires).
+    std::string FormatMovementFlags(uint32 flags)
+    {
+        static constexpr std::pair<uint32, const char*> kFlagNames[] =
+        {
+            { MOVEMENTFLAG_FORWARD,         "前" },
+            { MOVEMENTFLAG_BACKWARD,        "后" },
+            { MOVEMENTFLAG_STRAFE_LEFT,     "左平移" },
+            { MOVEMENTFLAG_STRAFE_RIGHT,    "右平移" },
+            { MOVEMENTFLAG_WALKING,         "走" },
+            { MOVEMENTFLAG_ONTRANSPORT,     "乘载" },
+            { MOVEMENTFLAG_DISABLE_GRAVITY, "失重" },
+            { MOVEMENTFLAG_ROOT,            "定身" },
+            { MOVEMENTFLAG_FALLING,         "下落" },
+            { MOVEMENTFLAG_FALLING_FAR,     "高坠" },
+            { MOVEMENTFLAG_SWIMMING,        "游泳" },
+            { MOVEMENTFLAG_ASCENDING,       "上升" },
+            { MOVEMENTFLAG_DESCENDING,      "下降" },
+            { MOVEMENTFLAG_CAN_FLY,         "可飞" },
+            { MOVEMENTFLAG_FLYING,          "飞行" },
+            { MOVEMENTFLAG_WATERWALKING,    "水行" },
+            { MOVEMENTFLAG_FALLING_SLOW,    "缓落" },
+        };
+        std::string out;
+        for (auto const& [bit, label] : kFlagNames)
+        {
+            if (flags & bit)
+            {
+                if (!out.empty())
+                    out += '+';
+                out += label;
+            }
+        }
+        return out.empty() ? Acore::StringFormat("0x{:X}", flags) : out;
+    }
+
+    std::string FormatMoveOpcode(uint32 opcode)
+    {
+        switch (opcode)
+        {
+            case MSG_MOVE_START_FORWARD:               return "开始前进";
+            case MSG_MOVE_START_BACKWARD:              return "开始后退";
+            case MSG_MOVE_STOP:                        return "停止";
+            case MSG_MOVE_START_STRAFE_LEFT:           return "开始左平移";
+            case MSG_MOVE_START_STRAFE_RIGHT:          return "开始右平移";
+            case MSG_MOVE_STOP_STRAFE:                 return "停止平移";
+            case MSG_MOVE_JUMP:                        return "跳跃";
+            case MSG_MOVE_START_TURN_LEFT:             return "开始左转";
+            case MSG_MOVE_START_TURN_RIGHT:            return "开始右转";
+            case MSG_MOVE_STOP_TURN:                   return "停止转向";
+            case MSG_MOVE_FALL_LAND:                   return "落地";
+            case MSG_MOVE_START_SWIM:                  return "开始游泳";
+            case MSG_MOVE_STOP_SWIM:                   return "停止游泳";
+            case MSG_MOVE_START_ASCEND:                return "开始上升";
+            case MSG_MOVE_STOP_ASCEND:                 return "停止上升";
+            case MSG_MOVE_START_DESCEND:               return "开始下降";
+            case MSG_MOVE_SET_FACING:                  return "转向";
+            case MSG_MOVE_SET_PITCH:                   return "俯仰";
+            case MSG_MOVE_HEARTBEAT:                   return "心跳";
+            case CMSG_FORCE_RUN_SPEED_CHANGE_ACK:      return "跑速确认";
+            case CMSG_FORCE_WALK_SPEED_CHANGE_ACK:     return "走速确认";
+            case CMSG_FORCE_RUN_BACK_SPEED_CHANGE_ACK: return "后退速确认";
+            case CMSG_FORCE_SWIM_SPEED_CHANGE_ACK:     return "游速确认";
+            case CMSG_FORCE_SWIM_BACK_SPEED_CHANGE_ACK:return "游退速确认";
+            case CMSG_FORCE_FLIGHT_SPEED_CHANGE_ACK:   return "飞速确认";
+            case CMSG_FORCE_FLIGHT_BACK_SPEED_CHANGE_ACK:return "飞退速确认";
+            case CMSG_FORCE_MOVE_ROOT_ACK:             return "定身确认";
+            case CMSG_FORCE_MOVE_UNROOT_ACK:           return "解定确认";
+            default: return Acore::StringFormat("0x{:X}", opcode);
         }
     }
 }
@@ -519,9 +574,9 @@ void AnticheatMgr::SpeedHackDetection(Player* player, AnticheatData& data, Movem
 
     if (excess > 0.0f && data.overspeedDebt >= 2.0f)
     {
-        std::string extraInfo = Acore::StringFormat(" [{}:{}ms 距:{:.2f} 债:{:.2f} f:0x{:X} op:0x{:X}]",
-            GetMoveTypeName(moveType), timeDiff, dist, data.overspeedDebt, movementInfo.flags, opcode);
-        BuildReport(player, SPEED_HACK_REPORT, movementInfo, allowedSpeed, clientSpeedRate, extraInfo, &data);
+        std::string detail = Acore::StringFormat(" 限速:{:.2f} 实测:{:.2f} [{}:{}ms 距:{:.2f} 超:{:.2f} 状态:{} 指令:{}]",
+            allowedSpeed, clientSpeedRate, GetMoveTypeName(moveType), timeDiff, dist, data.overspeedDebt, FormatMovementFlags(movementInfo.flags), FormatMoveOpcode(opcode));
+        BuildReport(player, SPEED_HACK_REPORT, detail, &data);
     }
 
     finalizeFrame();
@@ -558,7 +613,8 @@ void AnticheatMgr::FlyHackDetection(Player* player, MovementInfo const& movement
         return;
     }
 
-    BuildReport(player, FLY_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+    float const aboveFloor = movementInfo.pos.GetPositionZ() - player->GetFloorZ();
+    BuildReport(player, FLY_HACK_REPORT, Acore::StringFormat(" 离地:{:.2f} 状态:{}", aboveFloor, FormatMovementFlags(movementInfo.flags)), &data);
 }
 
 void AnticheatMgr::JumpHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, bool moved2d)
@@ -568,7 +624,7 @@ void AnticheatMgr::JumpHackDetection(Player* player, MovementInfo const& movemen
 
     if (data.GetLastOpcode() == MSG_MOVE_JUMP && opcode == MSG_MOVE_JUMP)
     {
-        BuildReport(player, JUMP_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+        BuildReport(player, JUMP_HACK_REPORT, Acore::StringFormat(" 连续跳跃 指令:{}", FormatMoveOpcode(opcode)), &data);
         return;
     }
 
@@ -606,7 +662,7 @@ void AnticheatMgr::JumpHackDetection(Player* player, MovementInfo const& movemen
 
     float const ground_Z = movementInfo.pos.GetPositionZ() - player->GetMapHeight(movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ());
     if (ground_Z > 5.0f)
-        BuildReport(player, JUMP_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+        BuildReport(player, JUMP_HACK_REPORT, Acore::StringFormat(" 空中起跳 离地:{:.2f} z:{:.2f}", ground_Z, movementInfo.pos.GetPositionZ()), &data);
 }
 
 void AnticheatMgr::TeleportPlaneHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, uint8 liquidStatus, bool moved2d)
@@ -663,7 +719,7 @@ void AnticheatMgr::TeleportPlaneHackDetection(Player* player, MovementInfo const
     // More than 2 yd above or below ground.
     if (groundZ == floorZ && fabs(ground_Z - pos_z) > 2.0f)
     {
-        BuildReport(player, TELEPORT_PLANE_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+        BuildReport(player, TELEPORT_PLANE_HACK_REPORT, Acore::StringFormat(" 地面Z:{:.2f} 玩家Z:{:.2f} 高度差:{:+.2f}", ground_Z, pos_z, pos_z - ground_Z), &data);
     }
 }
 
@@ -691,9 +747,12 @@ void AnticheatMgr::ClimbHackDetection(Player* player, MovementInfo const& moveme
     if (diffz <= 1.87f)
         return;
 
-    float const tanangle = movementInfo.pos.GetExactDist2d(&playerPos) / diffz;
-    if (tanangle < 0.57735026919f) // 30 degrees
-        BuildReport(player, CLIMB_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+    float const dist2d = movementInfo.pos.GetExactDist2d(&playerPos);
+    if (dist2d / diffz < 0.57735026919f) // 30 degrees
+    {
+        float const angleDeg = std::atan2(diffz, dist2d) * 57.29578f;
+        BuildReport(player, CLIMB_HACK_REPORT, Acore::StringFormat(" 爬升:{:.2f} 水平:{:.2f} 地面Z:{:.2f} 坡度:{:.1f}°", diffz, dist2d, player->GetFloorZ(), angleDeg), &data);
+    }
 }
 
 void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint32 nowMs)
@@ -791,11 +850,14 @@ void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo const& mov
 
         LOG_INFO("anticheat.module", "AnticheatMgr:: DUEL ALERT Teleport-Hack detected player {} ({}) while dueling {} - Latency: {} ms - IP: {} - GPS Diff X: {} Y: {} Z: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), opponent->GetName(), latency, player->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ);
         LOG_INFO("anticheat.module", "AnticheatMgr:: DUEL ALERT Teleport-Hack detected player {} ({}) while dueling {} - Latency: {} ms - IP: {} - GPS Diff X: {} Y: {} Z: {} - Cheat Flagged At: {}", opponent->GetName(), opponent->GetGUID().ToString(), player->GetName(), latency2, opponent->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ2);
-        BuildReport(player, TELEPORT_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
-        BuildReport(opponent, TELEPORT_HACK_REPORT, movementInfo);
+        float const dist2d = std::sqrt(xDiff * xDiff + yDiff * yDiff);
+        std::string tpDetail = Acore::StringFormat(" 位移xyz:{:.2f},{:.2f},{:.2f} 平面距:{:.2f}", newX - lastX, newY - lastY, newZ - lastZ, dist2d);
+        BuildReport(player, TELEPORT_HACK_REPORT, tpDetail, &data);
+        BuildReport(opponent, TELEPORT_HACK_REPORT, " 决斗关联" + tpDetail);
     }
 
-    BuildReport(player, TELEPORT_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+    float const dist2d = std::sqrt(xDiff * xDiff + yDiff * yDiff);
+    BuildReport(player, TELEPORT_HACK_REPORT, Acore::StringFormat(" 位移xyz:{:.2f},{:.2f},{:.2f} 平面距:{:.2f}", newX - lastX, newY - lastY, newZ - lastZ, dist2d), &data);
 }
 
 void AnticheatMgr::IgnoreControlHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, bool canTeleport, uint32 nowMs)
@@ -830,7 +892,16 @@ void AnticheatMgr::IgnoreControlHackDetection(Player* player, MovementInfo const
     float const dx = movementInfo.pos.GetPositionX() - data.rootAnchorPos.GetPositionX();
     float const dy = movementInfo.pos.GetPositionY() - data.rootAnchorPos.GetPositionY();
     if (dx * dx + dy * dy > 0.25f) // Ignore <0.5 yd rounding/jitter; MustCheckTempReports filters stray 1-2 stale packets.
-        BuildReport(player, IGNORE_CONTROL_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+    {
+        std::string rootSpellIds;
+        for (AuraEffect const* eff : player->GetAuraEffectsByType(SPELL_AURA_MOD_ROOT))
+        {
+            if (!rootSpellIds.empty())
+                rootSpellIds += ',';
+            rootSpellIds += std::to_string(eff->GetId());
+        }
+        BuildReport(player, IGNORE_CONTROL_REPORT, Acore::StringFormat(" 锚点位移:{:.2f} 定身技能:[{}]", std::sqrt(dx * dx + dy * dy), rootSpellIds), &data);
+    }
 }
 
 void AnticheatMgr::GravityHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data)
@@ -845,7 +916,7 @@ void AnticheatMgr::GravityHackDetection(Player* player, MovementInfo const& move
     {
         if (!player->HasUnitMovementFlag(MOVEMENTFLAG_DISABLE_GRAVITY) && movementInfo.jump.zspeed < -10.0f)
         {
-            BuildReport(player, GRAVITY_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+            BuildReport(player, GRAVITY_HACK_REPORT, Acore::StringFormat(" 垂直速度zspeed:{:.2f} 状态:{}", movementInfo.jump.zspeed, FormatMovementFlags(movementInfo.flags)), &data);
         }
     }
 }
@@ -864,7 +935,7 @@ void AnticheatMgr::WalkOnWaterHackDetection(Player* player, MovementInfo const& 
     {
         if (!data.GetLastMovementInfo().HasMovementFlag(MOVEMENTFLAG_WATERWALKING) && !movementInfo.HasMovementFlag(MOVEMENTFLAG_WATERWALKING))
         {
-            BuildReport(player, WALK_WATER_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+            BuildReport(player, WALK_WATER_HACK_REPORT, Acore::StringFormat(" 水面行走无标志 状态:{}", FormatMovementFlags(movementInfo.flags)), &data);
         }
     }
 
@@ -889,7 +960,10 @@ void AnticheatMgr::WalkOnWaterHackDetection(Player* player, MovementInfo const& 
         return;
     }
 
-    BuildReport(player, WALK_WATER_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+    BuildReport(player, WALK_WATER_HACK_REPORT, Acore::StringFormat(" 水行标志异常 上包:{} 当前:{} 状态:{}",
+        data.GetLastMovementInfo().HasMovementFlag(MOVEMENTFLAG_WATERWALKING) ? 1 : 0,
+        movementInfo.HasMovementFlag(MOVEMENTFLAG_WATERWALKING) ? 1 : 0,
+        FormatMovementFlags(movementInfo.flags)), &data);
 }
 
 void AnticheatMgr::ZAxisHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, uint8 liquidStatus, bool moved2d)
@@ -938,10 +1012,12 @@ void AnticheatMgr::ZAxisHackDetection(Player* player, MovementInfo const& moveme
         return;
 
     // This is Black Magic. Check only for x and y difference but no z difference that is greater then or equal to z +2.5 of the ground
-    if (data.GetLastMovementInfo().pos.GetPositionZ() == movementInfo.pos.GetPositionZ()
-        && player->GetPositionZ() >= player->GetFloorZ() + 2.5f)
+    if (data.GetLastMovementInfo().pos.GetPositionZ() == movementInfo.pos.GetPositionZ())
     {
-        BuildReport(player, ZAXIS_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+        float const floorZ = player->GetFloorZ();
+        float const playerZ = player->GetPositionZ();
+        if (playerZ >= floorZ + 2.5f)
+            BuildReport(player, ZAXIS_HACK_REPORT, Acore::StringFormat(" 玩家Z:{:.2f} 地面Z:{:.2f} 离地:{:.2f}", playerZ, floorZ, playerZ - floorZ), &data);
     }
 }
 
@@ -962,7 +1038,7 @@ void AnticheatMgr::AntiSwimHackDetection(Player* player, MovementInfo const& mov
 
     if (liquidStatus == LIQUID_MAP_UNDER_WATER)
     {
-        BuildReport(player, ANTISWIM_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+        BuildReport(player, ANTISWIM_HACK_REPORT, Acore::StringFormat(" 水下无游泳标志 状态:{} 指令:{}", FormatMovementFlags(movementInfo.flags), FormatMoveOpcode(opcode)), &data);
     }
 }
 
@@ -979,7 +1055,7 @@ void AnticheatMgr::AntiKnockBackHackDetection(Player* player, MovementInfo const
 
     if (movementInfo.pos == data.GetLastMovementInfo().pos)
     {
-        BuildReport(player, ANTIKNOCK_BACK_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+        BuildReport(player, ANTIKNOCK_BACK_HACK_REPORT, Acore::StringFormat(" 击退未位移 xyz:{:.2f},{:.2f},{:.2f}", movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ()), &data);
     }
     else if (player->CanKnockback())
         player->SetCanKnockback(false);
@@ -1014,7 +1090,7 @@ void AnticheatMgr::NoFallDamageDetection(Player* player, MovementInfo const& mov
         uint32 const damage = static_cast<uint32>(damageperc * player->GetMaxHealth() * sWorld->getRate(RATE_DAMAGE_FALL));
         if (damage == 0 && !player->IsImmunedToDamageOrSchool(SPELL_SCHOOL_MASK_NORMAL))
         {
-            BuildReport(player, NO_FALL_DAMAGE_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);
+            BuildReport(player, NO_FALL_DAMAGE_HACK_REPORT, Acore::StringFormat(" 落差:{:.2f} 预计伤害:{} 状态:{}", zDiff, damage, FormatMovementFlags(movementInfo.flags)), &data);
         }
     }
 }
@@ -1038,7 +1114,7 @@ void AnticheatMgr::BGreport(Player* player, MovementInfo const& movementInfo, An
             });
     }
 
-    BuildReport(player, TELEPORT_HACK_REPORT, movementInfo, 0.0f, 0.0f, "", &data);    // Synful-Syn: This needs a different report type.
+    BuildReport(player, TELEPORT_HACK_REPORT, Acore::StringFormat(" 战场抢跑 xyz:{:.1f},{:.1f},{:.1f}", movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ()), &data);    // Synful-Syn: This needs a different report type.
 }
 
 void AnticheatMgr::BGStartExploit(Player* player, MovementInfo const& movementInfo, AnticheatData& data)
@@ -1282,7 +1358,7 @@ bool AnticheatMgr::MustCheckTempReports(ReportTypes type)
         && type != NO_FALL_DAMAGE_HACK_REPORT;
 }
 
-void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<MovementInfo> const& optMovementInfo, float speedRate, float clientSpeedRate, std::string const& extraInfo, AnticheatData* dataPtr)
+void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, std::string const& detail, AnticheatData* dataPtr)
 {
     OnReport(player, reportType);
     AnticheatData& data = dataPtr ? *dataPtr : m_Players[player->GetGUID()];
@@ -1326,7 +1402,7 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
         data.SetAverage(float(data.GetTotalReports()) / float(diffTime));
 
     uint32 const totalReports = data.GetTotalReports();
-    BuildAndSendReportToIngameGameMasters(player, data, reportType, optMovementInfo, speedRate, clientSpeedRate, extraInfo);
+    BuildAndSendReportToIngameGameMasters(player, data, reportType, detail);
 
     // Independent repeating milestones (each triggers every N cumulative reports; 0 = disabled).
     // Priority: Ban > Jail > Kick. Ban always jails first if ReportsForJail > 0 and never jailed (or jail milestone also hit).
