@@ -36,6 +36,22 @@
 #include "DatabaseEnv.h"
 #include "WorldSessionMgr.h"
 
+// Compile-time lag/ACK grace window tunables (adjust before compiling; zero runtime config overhead).
+// Speed downgrade/teleport grace: max(MIN, min(latency, MAX_LATENCY) * 2 + 500).
+// Recommended range: MIN 1000-2000ms, MAX_LATENCY 1500-2500ms (effective cap 3500-5500ms).
+constexpr uint32 SPEED_GRACE_MIN_MS         = 1500u;
+constexpr uint32 SPEED_GRACE_MAX_LATENCY_MS = 2000u;
+
+// Root / knockback in-flight ACK grace: clamp(latency * 2 + 300, MIN, MAX).
+// Recommended range: MIN 500-1000ms, MAX 2000-3500ms (too high weakens root/knockback detection).
+constexpr uint32 CONTROL_GRACE_MIN_MS       = 500u;
+constexpr uint32 CONTROL_GRACE_MAX_MS       = 3000u;
+
+// Teleport packet-loss recovery window & cooldown (dual client+server clock).
+// Recommended range: MAX_DT 2500-4000ms (keeps on-foot 3.5s < 50 yd), COOLDOWN 8000-15000ms.
+constexpr uint32 TELEPORT_LAG_MAX_DT_MS     = 3500u;
+constexpr uint32 TELEPORT_LAG_COOLDOWN_MS   = 10000u;
+
 constexpr uint64 ESCALATION_MAGIC_SHIFT = 48;
 constexpr uint64 ESCALATION_MAGIC_VAL   = 0x5AC1ULL;
 
@@ -403,8 +419,13 @@ namespace
 
     inline uint32 ComputeSpeedGraceMs(uint32 latencyMs)
     {
-        uint32 clamped = std::min<uint32>(latencyMs, 2000u);
-        return std::max<uint32>(1500u, clamped * 2u + 500u);
+        uint32 clamped = std::min<uint32>(latencyMs, SPEED_GRACE_MAX_LATENCY_MS);
+        return std::max<uint32>(SPEED_GRACE_MIN_MS, clamped * 2u + 500u);
+    }
+
+    inline uint32 ComputeControlGraceMs(uint32 latencyMs)
+    {
+        return std::clamp<uint32>(latencyMs * 2u + 300u, CONTROL_GRACE_MIN_MS, CONTROL_GRACE_MAX_MS);
     }
 
     inline void ExtendSpeedGrace(AnticheatData& data, float rate, uint32 nowMs, uint32 durationMs)
@@ -925,10 +946,10 @@ void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo const& mov
     {
         int32 const clientDt = static_cast<int32>(movementInfo.time - lastMi.time);
         int32 const serverDt = static_cast<int32>(nowMs - data.lastMoveServerTimeMs);
-        bool const cooldownReady = (data.lastTeleportLagExemptMs == 0 || static_cast<int32>(nowMs - data.lastTeleportLagExemptMs) >= 10000);
+        bool const cooldownReady = (data.lastTeleportLagExemptMs == 0 || static_cast<int32>(nowMs - data.lastTeleportLagExemptMs) >= static_cast<int32>(TELEPORT_LAG_COOLDOWN_MS));
         if (cooldownReady && clientDt > 0 && serverDt > 0)
         {
-            uint32 const effectiveDtMs = std::min<uint32>(std::min<uint32>(clientDt, serverDt), 3500u);
+            uint32 const effectiveDtMs = std::min<uint32>(std::min<uint32>(clientDt, serverDt), TELEPORT_LAG_MAX_DT_MS);
             float const dtSec = static_cast<float>(effectiveDtMs) * 0.001f;
             float allowedSpeed = player->GetSpeed(ResolveMoveTypeFromFlags(movementInfo.flags));
             if (IsGraceActive(nowMs, data.speedGraceUntil))
@@ -1146,7 +1167,7 @@ void AnticheatMgr::AntiKnockBackHackDetection(Player* player, MovementInfo const
             return;
         }
         uint32 const latency = player->GetSession() ? player->GetSession()->GetLatency() : 0;
-        uint32 const graceMs = std::clamp<uint32>(latency * 2u + 300u, 500u, 2000u);
+        uint32 const graceMs = ComputeControlGraceMs(latency);
         data.knockbackGraceUntil = nowMs + graceMs;
         if (data.knockbackGraceUntil == 0)
             data.knockbackGraceUntil = 1;
@@ -1404,7 +1425,7 @@ void AnticheatMgr::HandlePlayerRootApplied(Player* player)
         return;
 
     uint32 const latency = player->GetSession() ? player->GetSession()->GetLatency() : 0;
-    uint32 const graceMs = std::clamp<uint32>(latency * 2u + 300u, 500u, 2000u);
+    uint32 const graceMs = ComputeControlGraceMs(latency);
     uint32 const nowMs = getMSTime();
     uint32 const newUntil = nowMs + graceMs;
     if (!IsGraceActive(nowMs, it->second.rootGraceUntil) || static_cast<int32>(newUntil - it->second.rootGraceUntil) > 0)
