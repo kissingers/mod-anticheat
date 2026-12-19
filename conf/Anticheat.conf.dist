@@ -101,18 +101,18 @@ Anticheat.StricterFlyHackCheck = 0
 
 Anticheat.StricterDetectJumpHack = 0
 
-#     Anticheat.SpeedLimitTolerance
-#       说明: 在基础容差（Anticheat.SpeedBaseMarginPct）之上额外增加的加速容差百分比。
-#             例如设为 5 且基础容差为 8，则允许超出服务端限速 13% 以内。
-#       默认: 0
-
-Anticheat.SpeedLimitTolerance = 0
-
 #     Anticheat.SpeedBaseMarginPct
 #       说明: 加速检测内置基础容差百分比（用于吸收坡度、浮点精度与网络轻微抖动）。
 #       默认: 8
 
 Anticheat.SpeedBaseMarginPct = 8
+
+#     Anticheat.SpeedLimitTolerance
+#       说明: 在基础容差（Anticheat.SpeedBaseMarginPct）之上额外增加的加速容差百分比。
+#             例如基础容差为 8 且此处设为 5，则允许超出服务端限速 13% 以内。
+#       默认: 0
+
+Anticheat.SpeedLimitTolerance = 0
 
 #     自动处罚配置（跨登录/踢出/监禁/封禁累计统计，受总开关 Anticheat.Enabled 控制）
 #     - 无需独立开关，某项阈值设为 0 即表示关闭该项处罚。
