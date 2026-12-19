@@ -1,12 +1,11 @@
 [worldserver]
 #
 ###################################################################################################
-
+#   反外挂模块配置 - 一、全局基础设置
 ###################################################################################################
-#   反外挂模块配置
-#
+
 #     Anticheat.Enabled
-#       说明: 是否启用反外挂系统
+#       说明: 反外挂系统总开关
 #       默认: 1 - (启用)
 #             0 - (禁用)
 
@@ -19,33 +18,6 @@ Anticheat.Enabled = 1
 
 Anticheat.EnabledOnGmAccounts = 0
 
-#     Anticheat.MaxReportsForDailyReport
-#       说明: 玩家累计违规达到多少次时立即写入每日记录表 daily_players_reports
-#             （注：当前有违规记录的玩家下线和定时保存时也会自动写入该表以实现跨重登累计）
-#       默认: 70
-
-Anticheat.MaxReportsForDailyReport = 70
-
-#     Anticheat.AlertFrequency.[检测类型]
-#       说明: 控制每种检测类型向在线 GM 报警的频率（第 1 次必定报警）。
-#             例如设为 5，则在第 1、6、11、16... 次触发时报警（公式: (次数 - 1) % N == 0）。
-#             报警内容会显示该类型触发次数与总累计违规次数。设为 1 表示每次都报警。
-
-Anticheat.AlertFrequency.Speed = 5
-Anticheat.AlertFrequency.Fly = 5
-Anticheat.AlertFrequency.WaterWalk = 5
-Anticheat.AlertFrequency.Jump = 5
-Anticheat.AlertFrequency.TeleportToPlane = 1
-Anticheat.AlertFrequency.Climb = 5
-Anticheat.AlertFrequency.Teleport = 1
-Anticheat.AlertFrequency.IgnoreControl = 5
-Anticheat.AlertFrequency.ZAxis = 5
-Anticheat.AlertFrequency.AntiSwim = 5
-Anticheat.AlertFrequency.Gravity = 5
-Anticheat.AlertFrequency.Antiknockback = 1
-Anticheat.AlertFrequency.NoFallDamage = 1
-Anticheat.AlertFrequency.OpAck = 1
-
 #     Anticheat.LoginMessage
 #       说明: 玩家登录时是否提示"本服务器已启用反外挂模块。"
 #       默认: 0 - (禁用)
@@ -53,73 +25,29 @@ Anticheat.AlertFrequency.OpAck = 1
 
 Anticheat.LoginMessage = 0
 
-#     Anticheat.WriteLog
-#       说明: 检测到疑似外挂时是否写入后台日志（anticheat.module）
-#       默认: 0 - (禁用)
-#             1 - (启用)
-
-Anticheat.WriteLog = 0
-
 #     Anticheat.SaveReportsTime
 #       说明: 定时保存违规统计到数据库的间隔时间（秒）
 #       默认: 60
 
 Anticheat.SaveReportsTime = 60
 
-#     Anticheat.Detect*
-#       说明: 各类外挂检测的独立开关
-#       默认: 1 - (启用)
-#             0 - (禁用)
+#     Anticheat.MaxReportsForDailyReport
+#       说明: 玩家累计违规达到多少次时立即写入每日记录表 daily_players_reports
+#             （注：有违规记录的玩家下线和定时保存时也会自动写入该表以实现跨重登累计）
+#       默认: 70
 
-Anticheat.DetectFlyHack = 1
-Anticheat.DetectWaterWalkHack = 1
-Anticheat.DetectJumpHack = 1
-Anticheat.DetectTelePlaneHack = 1
-Anticheat.DetectSpeedHack = 1
-Anticheat.DetectClimbHack = 1
-Anticheat.DetectTelePortHack = 1
-Anticheat.IgnoreControlHack = 1
-Anticheat.DetectZaxisHack = 1
-Anticheat.AntiSwimHack = 1
-Anticheat.DetectGravityHack = 1
-Anticheat.AntiKnockBack = 1
-Anticheat.NoFallDamage = 1
-Anticheat.DetectBGStartHack = 1
-Anticheat.OpAckOrderHack = 1
+Anticheat.MaxReportsForDailyReport = 70
 
-#     Anticheat.StricterFlyHackCheck
-#       说明: 更严格的飞行检测（检查上升/下降移动标志，可能产生误报）
-#       默认: 0 - (禁用)
-#             1 - (启用)
-
-Anticheat.StricterFlyHackCheck = 0
-
-#     Anticheat.StricterDetectJumpHack
-#       说明: 更严格的跳跃检测（可能产生误报）
-#       默认: 0 - (禁用)
-#             1 - (启用)
-
-Anticheat.StricterDetectJumpHack = 0
-
-#     Anticheat.SpeedBaseMarginPct
-#       说明: 加速检测内置基础容差百分比（用于吸收坡度、浮点精度与网络轻微抖动）。
-#       默认: 8
-
-Anticheat.SpeedBaseMarginPct = 8
-
-#     Anticheat.SpeedLimitTolerance
-#       说明: 在基础容差（Anticheat.SpeedBaseMarginPct）之上额外增加的加速容差百分比。
-#             例如基础容差为 8 且此处设为 5，则允许超出服务端限速 13% 以内。
-#       默认: 0
-
-Anticheat.SpeedLimitTolerance = 0
-
-#     自动处罚配置（跨登录/踢出/监禁/封禁累计统计，受总开关 Anticheat.Enabled 控制）
-#     - 无需独立开关，某项阈值设为 0 即表示关闭该项处罚。
-#     - 三类处罚按各自阈值倍数独立循环触发；同时命中时优先级为: 封禁 > 监禁 > 踢出。
-#     - 触发封禁时，如果开启了监禁（ReportsForJail > 0）且玩家从未被监禁过（或同时命中监禁倍数），会先监禁再封禁。
-#     - 累计记录保存在 daily_players_reports，可用 .anticheat delete / parole / purge 清理。
 #
+###################################################################################################
+#   反外挂模块配置 - 二、自动处罚与公告（全局累计，受 Anticheat.Enabled 控制）
+#
+#   - 无需独立开关，某项阈值设为 0 即表示关闭该项处罚。
+#   - 三类处罚按各自阈值倍数独立循环触发；同时命中时优先级为: 封禁 > 监禁 > 踢出。
+#   - 触发封禁时，如果开启了监禁（ReportsForJail > 0）且玩家从未被监禁过（或同时命中监禁倍数），会先监禁再封禁。
+#   - 累计记录保存在 daily_players_reports，可用 .anticheat delete / parole / purge 清理。
+###################################################################################################
+
 #     Anticheat.ReportsForKick
 #       说明: 每累计多少次违规自动踢出玩家（0 = 关闭）
 #       默认: 30
@@ -150,8 +78,95 @@ Anticheat.AnnounceBan = 0
 
 #
 ###################################################################################################
-#   豁免光环与豁免技能白名单（以英文逗号 "," 分隔，例如 "12345, 67890"）
+#   反外挂模块配置 - 三、分类检测开关
+###################################################################################################
+
+#     说明: 各类外挂检测的独立开关
+#     默认: 1 - (启用)
+#           0 - (禁用)
+
+Anticheat.DetectSpeedHack = 1
+Anticheat.DetectFlyHack = 1
+Anticheat.DetectWaterWalkHack = 1
+Anticheat.DetectJumpHack = 1
+Anticheat.DetectTelePlaneHack = 1
+Anticheat.DetectClimbHack = 1
+Anticheat.DetectTelePortHack = 1
+Anticheat.IgnoreControlHack = 1
+Anticheat.DetectZaxisHack = 1
+Anticheat.AntiSwimHack = 1
+Anticheat.DetectGravityHack = 1
+Anticheat.AntiKnockBack = 1
+Anticheat.NoFallDamage = 1
+Anticheat.DetectBGStartHack = 1
+Anticheat.OpAckOrderHack = 1
+
 #
+###################################################################################################
+#   反外挂模块配置 - 四、分类检测微调参数
+###################################################################################################
+
+#   --- 加速检测（SpeedHack）---
+#     Anticheat.SpeedBaseMarginPct
+#       说明: 加速检测内置基础容差百分比（用于吸收坡度、浮点精度与网络轻微抖动）。
+#       默认: 8
+
+Anticheat.SpeedBaseMarginPct = 8
+
+#     Anticheat.SpeedLimitTolerance
+#       说明: 在基础容差（Anticheat.SpeedBaseMarginPct）之上额外增加的加速容差百分比。
+#             例如基础容差为 8 且此处设为 5，则允许超出服务端限速 13% 以内。
+#       默认: 0
+
+Anticheat.SpeedLimitTolerance = 0
+
+#   --- 飞行检测（FlyHack）---
+#     Anticheat.StricterFlyHackCheck
+#       说明: 更严格的飞行检测（检查上升/下降移动标志，可能产生误报）
+#       默认: 0 - (禁用)
+#             1 - (启用)
+
+Anticheat.StricterFlyHackCheck = 0
+
+#   --- 跳跃检测（JumpHack）---
+#     Anticheat.StricterDetectJumpHack
+#       说明: 更严格的跳跃检测（可能产生误报）
+#       默认: 0 - (禁用)
+#             1 - (启用)
+
+Anticheat.StricterDetectJumpHack = 0
+
+#
+###################################################################################################
+#   反外挂模块配置 - 五、分类报警频率
+###################################################################################################
+
+#     Anticheat.AlertFrequency.[检测类型]
+#       说明: 控制每种检测类型向在线 GM 报警并同步写入日志（anticheat.module）的频率（第 1 次必定报警并写日志）。
+#             例如设为 5，则在第 1、6、11、16... 次触发时报警并记录日志（公式: (次数 - 1) % N == 0）。
+#             报警内容会显示该类型触发次数与总累计违规次数。设为 1 表示每次都报警并记录日志。
+#             自动踢出/监禁/封禁事件始终记录日志。
+
+Anticheat.AlertFrequency.Speed = 5
+Anticheat.AlertFrequency.Fly = 5
+Anticheat.AlertFrequency.WaterWalk = 5
+Anticheat.AlertFrequency.Jump = 5
+Anticheat.AlertFrequency.TeleportToPlane = 1
+Anticheat.AlertFrequency.Climb = 5
+Anticheat.AlertFrequency.Teleport = 1
+Anticheat.AlertFrequency.IgnoreControl = 5
+Anticheat.AlertFrequency.ZAxis = 5
+Anticheat.AlertFrequency.AntiSwim = 5
+Anticheat.AlertFrequency.Gravity = 5
+Anticheat.AlertFrequency.Antiknockback = 1
+Anticheat.AlertFrequency.NoFallDamage = 1
+Anticheat.AlertFrequency.OpAck = 1
+
+#
+###################################################################################################
+#   反外挂模块配置 - 六、豁免光环与豁免技能白名单（以英文逗号 "," 分隔，例如 "12345, 67890"）
+###################################################################################################
+
 #     Anticheat.ExemptSpeedAuraIDs
 #       说明: 豁免【加速检测】的持续光环 ID（持有该光环期间跳过加速检测，如闪现 1953、暗影步 36554）。
 

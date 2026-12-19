@@ -167,7 +167,6 @@ private:
         bool m_enabled = true;
         bool m_enabledOnGmAccounts = false;
         bool m_detectSpeedHack = true;
-        bool m_writeLog = false;
         float m_speedAllowedMultiplier = 1.08f;
         uint32 m_reportsForKick = 30;
         bool m_announceKick = false;

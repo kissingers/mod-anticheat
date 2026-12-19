@@ -287,6 +287,7 @@ void AnticheatMgr::BuildAndSendReportToIngameGameMasters(Player* player, ReportT
 
         uint32 latency = player->GetSession()->GetLatency();
         std::string const& playerName = player->GetName();
+        std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMapId()) + " " + std::to_string(player->GetOrientation());
         if (optMovementInfo.has_value())
         {
             Position lastPosition = data.GetLastMovementInfo().pos;
@@ -294,6 +295,8 @@ void AnticheatMgr::BuildAndSendReportToIngameGameMasters(Player* player, ReportT
             float xDiff = lastPosition.GetPositionX() - position.GetPositionX();
             float yDiff = lastPosition.GetPositionY() - position.GetPositionY();
             float zDiff = lastPosition.GetPositionZ() - position.GetPositionZ();
+            LOG_INFO("anticheat.module", "AnticheatMgr:: {} detected player {} ({}) #{} (total: {}) - Measured {:.2f} vs Allowed {:.2f}{} - Latency: {} ms - IP: {} - GPS Diff X: {:.2f} Y: {:.2f} Z: {:.2f} - Cheat Flagged At: {}",
+                reportName, playerName, player->GetGUID().ToString(), counter, totalReports, clientSpeedRate, speedRate, extraInfo, latency, player->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ);
             DoToAllGMs([&](Player* p)
                 {
                     ChatHandler chat(p->GetSession());
@@ -302,6 +305,8 @@ void AnticheatMgr::BuildAndSendReportToIngameGameMasters(Player* player, ReportT
         }
         else
         {
+            LOG_INFO("anticheat.module", "AnticheatMgr:: {} detected player {} ({}) #{} (total: {}) - Measured {:.2f} vs Allowed {:.2f}{} - Latency: {} ms - IP: {} - Cheat Flagged At: {}",
+                reportName, playerName, player->GetGUID().ToString(), counter, totalReports, clientSpeedRate, speedRate, extraInfo, latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
             DoToAllGMs([&](Player* p)
                 {
                     ChatHandler chat(p->GetSession());
@@ -577,12 +582,6 @@ void AnticheatMgr::SpeedHackDetection(Player* player, AnticheatData& data, Movem
     {
         std::string extraInfo = Acore::StringFormat(" [{}:{}ms 距:{:.2f} 债:{:.2f} f:0x{:X} op:0x{:X}]",
             GetMoveTypeName(moveType), timeDiff, dist, data.overspeedDebt, movementInfo.flags, opcode);
-
-        if (m_writeLog)
-        {
-            std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(mapId) + " " + std::to_string(player->GetOrientation());
-            LOG_INFO("anticheat.module", "AnticheatMgr:: Speed-Hack (Measured {:.2f} yd/s vs Allowed {:.2f} yd/s{}) detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", clientSpeedRate, allowedSpeed, extraInfo, player->GetName(), player->GetGUID().ToString(), latencyMs, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-        }
         BuildReport(player, SPEED_HACK_REPORT, movementInfo, allowedSpeed, clientSpeedRate, extraInfo);
     }
 
@@ -620,13 +619,6 @@ void AnticheatMgr::FlyHackDetection(Player* player, MovementInfo  movementInfo)
         return;
     }
 
-    if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-    {
-        uint32 latency = player->GetSession()->GetLatency();
-        std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-        LOG_INFO("anticheat.module", "AnticheatMgr:: Fly-Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-    }
-
     BuildReport(player, FLY_HACK_REPORT, movementInfo);
 }
 
@@ -649,12 +641,6 @@ void AnticheatMgr::JumpHackDetection(Player* player, MovementInfo movementInfo, 
 
     if (m_Players[key].GetLastOpcode() == MSG_MOVE_JUMP && opcode == MSG_MOVE_JUMP)
     {
-        if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-        {
-            uint32 latency = player->GetSession()->GetLatency();
-            std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-            LOG_INFO("anticheat.module", "AnticheatMgr:: Jump-Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-        }
         BuildReport(player, JUMP_HACK_REPORT, movementInfo);
     }
     else if (no_fly_auras && no_fly_flags && no_swim_water)
@@ -690,12 +676,6 @@ void AnticheatMgr::JumpHackDetection(Player* player, MovementInfo movementInfo, 
 
         if (ground_Z > 5.0f && movementInfo.pos.GetPositionZ() >= player->GetPositionZ())
         {
-            if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-            {
-                uint32 latency = player->GetSession()->GetLatency();
-                std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-                LOG_INFO("anticheat.module", "AnticheatMgr:: Stricter Check Jump-Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-            }
             BuildReport(player, JUMP_HACK_REPORT, movementInfo);
         }
     }
@@ -763,13 +743,6 @@ void AnticheatMgr::TeleportPlaneHackDetection(Player* player, MovementInfo movem
     // we are not really walking there
     if (groundZ == floorZ && (fabs(ground_Z - pos_z) > 2.0f || fabs(ground_Z - pos_z) < -1.0f))
     {
-        if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-        {
-            uint32 latency = player->GetSession()->GetLatency();
-            std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-            LOG_INFO("anticheat.module", "AnticheatMgr:: Teleport To Plane - Hack detected player {} ({})  - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-        }
-
         BuildReport(player, TELEPORT_PLANE_HACK_REPORT, movementInfo);
     }
 }
@@ -803,13 +776,6 @@ void AnticheatMgr::ClimbHackDetection(Player* player, MovementInfo movementInfo,
         if (movementInfo.pos.GetPositionZ() > playerPos.GetPositionZ() &&
             diffz > 1.87f && tanangle < 0.57735026919f) // 30 degrees
         {
-            if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-            {
-                uint32 latency = player->GetSession()->GetLatency();
-                std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-                LOG_INFO("anticheat.module", "AnticheatMgr:: Climb-Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-            }
-
             BuildReport(player, CLIMB_HACK_REPORT, movementInfo);
         }
     }
@@ -904,11 +870,8 @@ void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo movementIn
                     chat.PSendSysMessage("{} 决斗中疑似瞬移外挂 (延迟: {}ms)，对手 {} (延迟: {}ms)", chat.playerLink(player->GetName()), latency, chat.playerLink(opponent->GetName()), latency2);
                 });
 
-            if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-            {
-                LOG_INFO("anticheat.module", "AnticheatMgr:: DUEL ALERT Teleport-Hack detected player {} ({}) while dueling {} - Latency: {} ms - IP: {} - GPS Diff X: {} Y: {} Z: {} - Cheat Flagged At: {} - Cheat Flag At: {}", player->GetName(), player->GetGUID().ToString(), opponent->GetName(), latency, player->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ);
-                LOG_INFO("anticheat.module", "AnticheatMgr:: DUEL ALERT Teleport-Hack detected player {} ({}) while dueling {} - Latency: {} ms - IP: {} - GPS Diff X: {} Y: {} Z: {} - Cheat Flagged At: {} - Cheat Flag At: {}", opponent->GetName(), opponent->GetGUID().ToString(), player->GetName(), latency2, opponent->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ2);
-            }
+            LOG_INFO("anticheat.module", "AnticheatMgr:: DUEL ALERT Teleport-Hack detected player {} ({}) while dueling {} - Latency: {} ms - IP: {} - GPS Diff X: {} Y: {} Z: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), opponent->GetName(), latency, player->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ);
+            LOG_INFO("anticheat.module", "AnticheatMgr:: DUEL ALERT Teleport-Hack detected player {} ({}) while dueling {} - Latency: {} ms - IP: {} - GPS Diff X: {} Y: {} Z: {} - Cheat Flagged At: {}", opponent->GetName(), opponent->GetGUID().ToString(), player->GetName(), latency2, opponent->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ2);
             BuildReport(player, TELEPORT_HACK_REPORT, movementInfo);
             BuildReport(opponent, TELEPORT_HACK_REPORT, movementInfo);
         }
@@ -918,12 +881,6 @@ void AnticheatMgr::TeleportHackDetection(Player* player, MovementInfo movementIn
 
     if ((xDiff >= 50.0f || yDiff >= 50.0f) && !player->CanTeleport() && !player->IsBeingTeleported())
     {
-        if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-        {
-            uint32 latency = player->GetSession()->GetLatency();
-            std::string goXYZ = ".go xyz " + std::to_string(newX) + " " + std::to_string(newY) + " " + std::to_string(newZ + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-            LOG_INFO("anticheat.module", "AnticheatMgr:: Teleport-Hack detected player {} ({}) - Latency: {} ms - IP: {} - GPS Diff X: {} Y: {} Z: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), xDiff, yDiff, zDiff, goXYZ);
-        }
         BuildReport(player, TELEPORT_HACK_REPORT, movementInfo);
     }
     else if (player->CanTeleport())
@@ -960,11 +917,6 @@ void AnticheatMgr::IgnoreControlHackDetection(Player* player, MovementInfo movem
         bool unrestricted = newX != lastX || newY != lastY;
         if (unrestricted)
         {
-            if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-            {
-                std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-                LOG_INFO("anticheat.module", "AnticheatMgr:: Ignore Control - Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-            }
             BuildReport(player, IGNORE_CONTROL_REPORT, movementInfo);
         }
     }
@@ -983,12 +935,6 @@ void AnticheatMgr::GravityHackDetection(Player* player, MovementInfo movementInf
     {
         if (!player->HasUnitMovementFlag(MOVEMENTFLAG_DISABLE_GRAVITY) && movementInfo.jump.zspeed < -10.0f)
         {
-            if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-            {
-                uint32 latency = player->GetSession()->GetLatency();
-                std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-                LOG_INFO("anticheat.module", "AnticheatMgr:: Gravity-Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-            }
             BuildReport(player, GRAVITY_HACK_REPORT, movementInfo);
         }
     }
@@ -1010,12 +956,6 @@ void AnticheatMgr::WalkOnWaterHackDetection(Player* player, MovementInfo movemen
     {
         if (!m_Players[key].GetLastMovementInfo().HasMovementFlag(MOVEMENTFLAG_WATERWALKING) && !movementInfo.HasMovementFlag(MOVEMENTFLAG_WATERWALKING))
         {
-            if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-            {
-                uint32 latency = player->GetSession()->GetLatency();
-                std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-                LOG_INFO("anticheat.module", "AnticheatMgr:: Walk on Water - Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-            }
             BuildReport(player, WALK_WATER_HACK_REPORT, movementInfo);
         }
     }
@@ -1041,12 +981,6 @@ void AnticheatMgr::WalkOnWaterHackDetection(Player* player, MovementInfo movemen
         return;
     }
 
-    if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-    {
-        uint32 latency = player->GetSession()->GetLatency();
-        std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-        LOG_INFO("anticheat.module", "AnticheatMgr:: Walk on Water - Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-    }
     BuildReport(player, WALK_WATER_HACK_REPORT, movementInfo);
 }
 
@@ -1101,12 +1035,6 @@ void AnticheatMgr::ZAxisHackDetection(Player* player, MovementInfo movementInfo)
     if (m_Players[key].GetLastMovementInfo().pos.GetPositionZ() == movementInfo.pos.GetPositionZ()
         && player->GetPositionZ() >= player->GetFloorZ() + 2.5f)
     {
-        if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-        {
-            uint32 latency = player->GetSession()->GetLatency();
-            std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-            LOG_INFO("anticheat.module", "AnticheatMgr:: Ignore Zaxis Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-        }
         BuildReport(player, ZAXIS_HACK_REPORT, movementInfo);
     }
 }
@@ -1139,12 +1067,6 @@ void AnticheatMgr::AntiSwimHackDetection(Player* player, MovementInfo movementIn
 
     if (player->GetLiquidData().Status == LIQUID_MAP_UNDER_WATER && !movementInfo.HasMovementFlag(MOVEMENTFLAG_SWIMMING))
     {
-        if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-        {
-            uint32 latency = player->GetSession()->GetLatency();
-            std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-            LOG_INFO("anticheat.module", "AnticheatMgr:: Anti-Swim-Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-        }
         BuildReport(player, ANTISWIM_HACK_REPORT, movementInfo);
     }
 }
@@ -1164,12 +1086,6 @@ void AnticheatMgr::AntiKnockBackHackDetection(Player* player, MovementInfo movem
 
     if (movementInfo.pos == m_Players[key].GetLastMovementInfo().pos)
     {
-        if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-        {
-            uint32 latency = player->GetSession()->GetLatency();
-            std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-            LOG_INFO("anticheat.module", "AnticheatMgr:: Anti-Knock Back - Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-        }
         BuildReport(player, ANTIKNOCK_BACK_HACK_REPORT, movementInfo);
     }
     else if (player->CanKnockback())
@@ -1210,12 +1126,6 @@ void AnticheatMgr::NoFallDamageDetection(Player* player, MovementInfo movementIn
         {
             if (damage == 0 && !player->IsImmunedToDamageOrSchool(SPELL_SCHOOL_MASK_NORMAL))
             {
-                if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-                {
-                    uint32 latency = player->GetSession()->GetLatency();
-                    std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-                    LOG_INFO("anticheat.module", "AnticheatMgr:: No Fall Damage - Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-                }
                 BuildReport(player, NO_FALL_DAMAGE_HACK_REPORT, movementInfo);
             }
         }
@@ -1233,18 +1143,13 @@ void AnticheatMgr::BGreport(Player* player, MovementInfo movementInfo)
         SendMiddleScreenGMMessage("|cFF00FFFF[|cFF60FF00" + player->GetName() + "|cFF00FFFF] 战场开始前离开出生点！(第" + std::to_string(counter) + "次)");
 
         uint32 latency = player->GetSession()->GetLatency();
+        std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMapId()) + " " + std::to_string(player->GetOrientation());
+        LOG_INFO("anticheat.module", "AnticheatMgr:: BG Start Spot Exploit-Hack detected player {} ({}) #{} (total: {}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), counter, totalReports, latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
         DoToAllGMs([&](Player* p)
             {
                 ChatHandler chat(p->GetSession());
                 chat.PSendSysMessage("{} 命中反外挂类型 战场抢跑 第{}次(累计{}) 延迟: {}ms", chat.playerLink(player->GetName()), counter, totalReports, latency);
             });
-    }
-
-    if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-    {
-        uint32 latency = player->GetSession()->GetLatency();
-        std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-        LOG_INFO("anticheat.module", "AnticheatMgr:: BG Start Spot Exploit-Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
     }
 
     BuildReport(player, TELEPORT_HACK_REPORT, movementInfo);    // Synful-Syn: This needs a different report type.
@@ -1513,13 +1418,7 @@ void AnticheatMgr::DoActions(Player* player)
     {
         if (order.counter > 0 && order.lastRcvd < order.lastSent && (now - order.lastSent) > ALLOWED_ACK_LAG)
         {
-            if (sConfigMgr->GetOption<bool>("Anticheat.WriteLog", true))
-            {
-                uint32 latency = player->GetSession()->GetLatency();
-                std::string goXYZ = ".go xyz " + std::to_string(player->GetPositionX()) + " " + std::to_string(player->GetPositionY()) + " " + std::to_string(player->GetPositionZ() + 1.0f) + " " + std::to_string(player->GetMap()->GetId()) + " " + std::to_string(player->GetOrientation());
-                LOG_INFO("anticheat.module", "Opcode Manipulation Hack detected player {} ({}) - Latency: {} ms - IP: {} - Cheat Flagged At: {}", player->GetName(), player->GetGUID().ToString(), latency, player->GetSession()->GetRemoteAddress().c_str(), goXYZ);
-                order.counter = 0;
-            }
+            order.counter = 0;
             BuildReport(player, OP_ACK_HACK_REPORT, std::nullopt);
         }
     }
@@ -1663,8 +1562,7 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
 
     auto applyJail = [&]()
     {
-        if (m_writeLog)
-            LOG_INFO("anticheat.module", "AnticheatMgr:: Reports reached assigned threshhold and counteracted by jailing player {} ({}) (total: {}, jail #{})", player->GetName(), player->GetGUID().ToString(), totalReports, jailCount);
+        LOG_INFO("anticheat.module", "AnticheatMgr:: Reports reached assigned threshhold and counteracted by jailing player {} ({}) (total: {}, jail #{})", player->GetName(), player->GetGUID().ToString(), totalReports, jailCount);
 
         // GM Jail Location is uncommit and used as default for the jailing. Feel free to commit it out with double forward slashes (//) and uncommit,
         // removing the double forward slashes (//) if you wish to use the other locations.
@@ -1719,8 +1617,7 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
         if (needJailFirst)
             applyJail();
 
-        if (m_writeLog)
-            LOG_INFO("anticheat.module", "AnticheatMgr:: Reports reached assigned threshhold and counteracted by banning player {} ({}) (total: {}, ban #{}, jails: {}, kicks: {})", player->GetName(), player->GetGUID().ToString(), totalReports, banCount, jailCount, kickCount);
+        LOG_INFO("anticheat.module", "AnticheatMgr:: Reports reached assigned threshhold and counteracted by banning player {} ({}) (total: {}, ban #{}, jails: {}, kicks: {})", player->GetName(), player->GetGUID().ToString(), totalReports, banCount, jailCount, kickCount);
 
         std::string accountName;
         AccountMgr::GetName(player->GetSession()->GetAccountId(), accountName);
@@ -1764,8 +1661,7 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes reportType, Optional<
         SavePlayerDataDaily(player);
         SavePlayerData(player);
 
-        if (m_writeLog)
-            LOG_INFO("anticheat.module", "AnticheatMgr:: Reports reached assigned threshhold and counteracted by kicking player {} ({}) (total: {}, kick #{})", player->GetName(), player->GetGUID().ToString(), totalReports, kickCount);
+        LOG_INFO("anticheat.module", "AnticheatMgr:: Reports reached assigned threshhold and counteracted by kicking player {} ({}) (total: {}, kick #{})", player->GetName(), player->GetGUID().ToString(), totalReports, kickCount);
 
         player->GetSession()->KickPlayer(true);
         if (m_announceKick)
@@ -1891,7 +1787,6 @@ void AnticheatMgr::LoadConfig()
     m_enabled = sConfigMgr->GetOption<bool>("Anticheat.Enabled", true);
     m_enabledOnGmAccounts = sConfigMgr->GetOption<bool>("Anticheat.EnabledOnGmAccounts", false);
     m_detectSpeedHack = sConfigMgr->GetOption<bool>("Anticheat.DetectSpeedHack", true);
-    m_writeLog = sConfigMgr->GetOption<bool>("Anticheat.WriteLog", false);
 
     float const tolerancePct = std::max(0.0f, sConfigMgr->GetOption<float>("Anticheat.SpeedLimitTolerance", 0.0f));
     float const baseMarginPct = std::max(0.0f, sConfigMgr->GetOption<float>("Anticheat.SpeedBaseMarginPct", 8.0f));
