@@ -123,7 +123,7 @@ void AnticheatMgr::DoToAllGMs(std::function<void(Player*)> exec)
     WorldSessionMgr::SessionMap const& sessionMap = sWorldSessionMgr->GetAllSessions();
     for (WorldSessionMgr::SessionMap::const_iterator itr = sessionMap.begin(); itr != sessionMap.end(); ++itr)
         if (Player* player = itr->second->GetPlayer())
-            if (!AccountMgr::IsPlayerAccount(player->GetSession()->GetSecurity()) && player->IsInWorld())
+            if (player->IsInWorld() && (m_alertBroadcastAll || !AccountMgr::IsPlayerAccount(player->GetSession()->GetSecurity())))
                 exec(player);
 }
 
@@ -205,7 +205,10 @@ void AnticheatMgr::SendMiddleScreenGMMessage(std::string str)
 {
     WorldPacket data(SMSG_NOTIFICATION, str.size() + 1);
     data << str;
-    sWorldSessionMgr->SendGlobalGMMessage(&data);
+    if (m_alertBroadcastAll)
+        sWorldSessionMgr->SendGlobalMessage(&data);
+    else
+        sWorldSessionMgr->SendGlobalGMMessage(&data);
 }
 
 const char* AnticheatMgr::GetReportNameFromReportType(ReportTypes reportType)
@@ -1153,7 +1156,7 @@ void AnticheatMgr::HandlePlayerLogout(Player* player)
         AnticheatData const& data = it->second;
         // Persist cumulative reports and escalation state before erasing memory (survives kicks and relogs).
         if (HasAnyReports(data))
-            SavePlayerDataDaily(player);
+            SaveReportRow("daily_players_reports", player->GetGUID().GetCounter(), data);
     }
 
     // Delete online-session row so offline players don't show up in .anticheat global.
@@ -1251,12 +1254,6 @@ bool AnticheatMgr::SavePlayerData(Player* player, bool onlyIfDirty)
     return true;
 }
 
-void AnticheatMgr::SavePlayerDataDaily(Player* player)
-{
-    auto it = m_Players.find(player->GetGUID());
-    if (it != m_Players.end())
-        SaveReportRow("daily_players_reports", player->GetGUID().GetCounter(), it->second);
-}
 uint32 AnticheatMgr::GetTotalReports(ObjectGuid guid)
 {
     auto it = m_Players.find(guid);
@@ -1567,6 +1564,7 @@ void AnticheatMgr::LoadConfig()
     m_announceJail = sConfigMgr->GetOption<bool>("Anticheat.AnnounceJail", true);
     m_reportsForBan = sConfigMgr->GetOption<uint32>("Anticheat.ReportsForBan", 70);
     m_announceBan = sConfigMgr->GetOption<bool>("Anticheat.AnnounceBan", true);
+    m_alertBroadcastAll = sConfigMgr->GetOption<bool>("Anticheat.AlertBroadcastAll", false);
 
     ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptSpeedAuraIDs", ""), m_exemptSpeedAuraIds);
     ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptFlyAuraIDs", ""), m_exemptFlyAuraIds);

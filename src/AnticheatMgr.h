@@ -77,7 +77,6 @@ class AnticheatMgr
 
         void StartHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode);
         bool SavePlayerData(Player* player, bool onlyIfDirty = false);
-        void SavePlayerDataDaily(Player* player);
         void HandlePlayerLogin(Player* player);
         void HandlePlayerLogout(Player* player);
         void HandlePlayerSpellCast(Player* player, uint32 spellId);
@@ -169,6 +168,7 @@ private:
         bool m_announceJail = true;
         uint32 m_reportsForBan = 70;
         bool m_announceBan = true;
+        bool m_alertBroadcastAll = false;
         uint32 m_alertFrequencies[OP_ACK_HACK_REPORT] = { 5, 5, 5, 5, 1, 5, 1, 5, 5, 5, 5, 1, 1 };
 };
 
