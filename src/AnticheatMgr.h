@@ -85,6 +85,7 @@ class AnticheatMgr
         void HandlePlayerMapChanged(Player* player);
         void HandlePlayerUnderAckMount(Player* player);
         void HandlePlayerRootApplied(Player* player);
+        void HandlePlayerKnockback(Player* player, float vcos, float vsin, float speedXY, float speedZ);
 
         uint32 GetTotalReports(ObjectGuid guid);
         float GetAverage(ObjectGuid guid);

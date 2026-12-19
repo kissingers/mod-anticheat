@@ -108,6 +108,11 @@ public:
     Position rootAnchorPos;
     uint32 knockbackGraceUntil = 0;
     Position knockbackStartPos;
+    float knockbackCos = 0.0f;
+    float knockbackSin = 0.0f;
+    float knockbackSpeedXY = 0.0f;
+    float knockbackSpeedZ = 0.0f;
+    bool hasKnockbackDir = false;
     uint32 lastMoveServerTimeMs = 0;
     uint32 lastTeleportLagExemptMs = 0;
     uint32 timeRollbackWindowMs = 0;

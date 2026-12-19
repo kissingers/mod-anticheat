@@ -45,7 +45,8 @@ public:
         PLAYERHOOK_ON_BEFORE_TELEPORT,
         PLAYERHOOK_ON_MAP_CHANGED,
         PLAYERHOOK_ANTICHEAT_SET_UNDER_ACK_MOUNT,
-        PLAYERHOOK_ANTICHEAT_SET_ROOT_ACK_UPD
+        PLAYERHOOK_ANTICHEAT_SET_ROOT_ACK_UPD,
+        PLAYERHOOK_ANTICHEAT_SET_KNOCKBACK
     }) { }
 
     void OnPlayerLogout(Player* player) override
@@ -93,6 +94,12 @@ public:
     {
         if (player && sAnticheatMgr->IsEnabled())
             sAnticheatMgr->HandlePlayerRootApplied(player);
+    }
+
+    void AnticheatSetKnockback(Player* player, float vcos, float vsin, float speedXY, float speedZ) override
+    {
+        if (player && sAnticheatMgr->IsEnabled())
+            sAnticheatMgr->HandlePlayerKnockback(player, vcos, vsin, speedXY, speedZ);
     }
 };
 

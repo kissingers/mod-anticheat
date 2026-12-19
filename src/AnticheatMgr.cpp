@@ -778,7 +778,11 @@ void AnticheatMgr::JumpHackDetection(Player* player, MovementInfo const& movemen
     if (movementInfo.pos.GetPositionZ() - 7.0f < player->GetMap()->GetWaterLevel(movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY()))
         return;
 
-    float const ground_Z = movementInfo.pos.GetPositionZ() - player->GetMapHeight(movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ());
+    float const mapHeight = player->GetMapHeight(movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ());
+    if (mapHeight <= INVALID_HEIGHT)
+        return;
+
+    float const ground_Z = movementInfo.pos.GetPositionZ() - mapHeight;
     if (ground_Z > 5.0f)
         BuildReport(player, JUMP_HACK_REPORT, Acore::StringFormat(" 空中起跳 离地:{:.2f} z:{:.2f}", ground_Z, movementInfo.pos.GetPositionZ()), &data);
 }
@@ -817,6 +821,8 @@ void AnticheatMgr::TeleportPlaneHackDetection(Player* player, MovementInfo const
     float const ground_Z = ctx.GetFloorZ();
     float const groundZ = player->GetMapHeight(player->GetPositionX(), player->GetPositionY(), MAX_HEIGHT);
     float const floorZ = player->GetMapHeight(player->GetPositionX(), player->GetPositionY(), pos_z);
+    if (ground_Z <= INVALID_HEIGHT || groundZ <= INVALID_HEIGHT || floorZ <= INVALID_HEIGHT)
+        return;
 
     // More than 2 yd above or below ground.
     if (groundZ == floorZ && fabs(ground_Z - pos_z) > 2.0f)
@@ -1105,12 +1111,13 @@ void AnticheatMgr::ZAxisHackDetection(Player* player, MovementInfo const& moveme
     }
 
     float const playerZ = player->GetPositionZ();
-    if (playerZ < ctx.GetFloorZ() + 2.5f)
+    float const floorZ = ctx.GetFloorZ();
+    if (floorZ <= INVALID_HEIGHT || playerZ < floorZ + 2.5f)
         return;
 
     // Second pass with GetMapHeight to catch static M2 bridges/walkways/towers missed by GetFloorZ().
     float const mapHeight = player->GetMapHeight(player->GetPositionX(), player->GetPositionY(), playerZ);
-    if (playerZ < mapHeight + 2.5f)
+    if (mapHeight <= INVALID_HEIGHT || playerZ < mapHeight + 2.5f)
         return;
 
     BuildReport(player, ZAXIS_HACK_REPORT, Acore::StringFormat(" 玩家Z:{:.2f} 地面Z:{:.2f} 离地:{:.2f}", playerZ, mapHeight, playerZ - mapHeight), &data);
@@ -1141,6 +1148,7 @@ void AnticheatMgr::AntiKnockBackHackDetection(Player* player, MovementInfo const
     if (!player->CanKnockback() || player->HasUnitState(UNIT_STATE_ROOT))
     {
         data.knockbackGraceUntil = 0;
+        data.hasKnockbackDir = false;
         return;
     }
 
@@ -1151,6 +1159,7 @@ void AnticheatMgr::AntiKnockBackHackDetection(Player* player, MovementInfo const
         if (movementInfo.pos.GetExactDistSq(data.GetLastMovementInfo().pos) > 0.25f)
         {
             player->SetCanKnockback(false);
+            data.hasKnockbackDir = false;
             return;
         }
         uint32 const latency = player->GetSession() ? player->GetSession()->GetLatency() : 0;
@@ -1166,16 +1175,63 @@ void AnticheatMgr::AntiKnockBackHackDetection(Player* player, MovementInfo const
     {
         player->SetCanKnockback(false);
         data.knockbackGraceUntil = 0;
+        data.hasKnockbackDir = false;
         return;
     }
 
     if (IsGraceActive(nowMs, data.knockbackGraceUntil))
         return;
 
+    // Cold path: check if knockback direction is blocked by a wall/corner/object (VMap or dynamic GameObject).
+    if (data.hasKnockbackDir)
+    {
+        if (data.knockbackSpeedXY <= 0.01f && data.knockbackSpeedZ <= 0.01f)
+        {
+            player->SetCanKnockback(false);
+            data.knockbackGraceUntil = 0;
+            data.hasKnockbackDir = false;
+            return;
+        }
+
+        if (Map const* map = player->GetMap())
+        {
+            float const sx = movementInfo.pos.GetPositionX();
+            float const sy = movementInfo.pos.GetPositionY();
+            float const sz = movementInfo.pos.GetPositionZ();
+            float const halfH = player->GetCollisionHeight() * 0.5f;
+            bool blocked = false;
+            if (data.knockbackSpeedXY > 0.01f)
+            {
+                constexpr float probeDist = 1.5f;
+                blocked = !map->isInLineOfSight(sx, sy, sz + halfH,
+                    sx + data.knockbackCos * probeDist, sy + data.knockbackSin * probeDist, sz + halfH,
+                    player->GetPhaseMask(), LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing);
+            }
+            else if (data.knockbackSpeedZ > 0.01f)
+            {
+                blocked = !map->isInLineOfSight(sx, sy, sz + halfH,
+                    sx, sy, sz + player->GetCollisionHeight() + 0.5f,
+                    player->GetPhaseMask(), LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing);
+            }
+
+            if (blocked)
+            {
+                player->SetCanKnockback(false);
+                data.knockbackGraceUntil = 0;
+                data.hasKnockbackDir = false;
+                return;
+            }
+        }
+    }
+
     // Grace expired with no meaningful knockback displacement: report once and clear flag to avoid spam.
-    BuildReport(player, ANTIKNOCK_BACK_HACK_REPORT, Acore::StringFormat(" 击退未位移 xyz:{:.2f},{:.2f},{:.2f}", movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ()), &data);
+    std::string detail = data.hasKnockbackDir
+        ? Acore::StringFormat(" 击退未位移 xyz:{:.2f},{:.2f},{:.2f} 方向:{:.2f},{:.2f}", movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ(), data.knockbackCos, data.knockbackSin)
+        : Acore::StringFormat(" 击退未位移 xyz:{:.2f},{:.2f},{:.2f}", movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ());
+    BuildReport(player, ANTIKNOCK_BACK_HACK_REPORT, detail, &data);
     player->SetCanKnockback(false);
     data.knockbackGraceUntil = 0;
+    data.hasKnockbackDir = false;
 }
 
 // basic detection
@@ -1416,6 +1472,20 @@ void AnticheatMgr::HandlePlayerRootApplied(Player* player)
     if (!IsGraceActive(nowMs, it->second.rootGraceUntil) || static_cast<int32>(newUntil - it->second.rootGraceUntil) > 0)
         it->second.rootGraceUntil = newUntil;
     it->second.hasRootAnchor = false;
+}
+
+void AnticheatMgr::HandlePlayerKnockback(Player* player, float vcos, float vsin, float speedXY, float speedZ)
+{
+    auto it = m_Players.find(player->GetGUID());
+    if (it == m_Players.end())
+        return;
+
+    it->second.knockbackCos = vcos;
+    it->second.knockbackSin = vsin;
+    it->second.knockbackSpeedXY = speedXY;
+    it->second.knockbackSpeedZ = speedZ;
+    it->second.hasKnockbackDir = true;
+    it->second.knockbackGraceUntil = 0;
 }
 
 bool AnticheatMgr::SavePlayerData(Player* player, bool onlyIfDirty)
