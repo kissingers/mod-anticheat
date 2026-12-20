@@ -22,18 +22,15 @@
  *SOFTWARE.
  */
 
-#include "Config.h"
-#include "Spell.h"
 #include "AnticheatMgr.h"
-#include "Object.h"
-#include "AccountMgr.h"
 #include "Chat.h"
-#include "Player.h"
-#include "Timer.h"
 #include "GameTime.h"
+#include "Log.h"
+#include "Player.h"
+#include "Spell.h"
 #include "WorldSessionMgr.h"
 
-Seconds lastIterationPlayer = 0s;
+static Seconds lastIterationPlayer = 0s;
 
 class AnticheatPlayerScript : public PlayerScript
 {
@@ -44,9 +41,7 @@ public:
         PLAYERHOOK_ON_SPELL_CAST,
         PLAYERHOOK_ON_BEFORE_TELEPORT,
         PLAYERHOOK_ON_MAP_CHANGED,
-        PLAYERHOOK_ANTICHEAT_SET_UNDER_ACK_MOUNT,
-        PLAYERHOOK_ANTICHEAT_SET_ROOT_ACK_UPD,
-        PLAYERHOOK_ANTICHEAT_SET_KNOCKBACK
+        PLAYERHOOK_ANTICHEAT_EVENT
     }) { }
 
     void OnPlayerLogout(Player* player) override
@@ -62,7 +57,6 @@ public:
             ChatHandler(player->GetSession()).PSendSysMessage("本服务器已启用反外挂模块。");
     }
 
-    // 例外使用白名单内技能导致的误判，遍历配置白名单，命中则给予短时效宽限
     void OnPlayerSpellCast(Player* player, Spell* spell, bool /*skipCheck*/) override
     {
         if (!sAnticheatMgr->IsEnabled() || !sAnticheatMgr->HasExemptCastSpells() || !player || !spell || !spell->GetSpellInfo())
@@ -84,22 +78,18 @@ public:
             sAnticheatMgr->HandlePlayerMapChanged(player);
     }
 
-    void AnticheatSetUnderACKmount(Player* player) override
+    void AnticheatEvent(Player* player, uint8 eventType, uint32 moveFlag, bool enable, float vcos, float vsin, float speedXY, float speedZ) override
     {
-        if (player && sAnticheatMgr->IsEnabled())
-            sAnticheatMgr->HandlePlayerUnderAckMount(player);
-    }
+        if (!player || !sAnticheatMgr->IsEnabled())
+            return;
 
-    void AnticheatSetRootACKUpd(Player* player) override
-    {
-        if (player && sAnticheatMgr->IsEnabled())
-            sAnticheatMgr->HandlePlayerRootApplied(player);
-    }
-
-    void AnticheatSetKnockback(Player* player, float vcos, float vsin, float speedXY, float speedZ) override
-    {
-        if (player && sAnticheatMgr->IsEnabled())
-            sAnticheatMgr->HandlePlayerKnockback(player, vcos, vsin, speedXY, speedZ);
+        switch (eventType)
+        {
+            case 0: sAnticheatMgr->HandlePlayerUnderAckMount(player); break;
+            case 1: sAnticheatMgr->HandleServerMoveState(player, moveFlag, enable); break;
+            case 2: sAnticheatMgr->HandlePlayerKnockback(player, vcos, vsin, speedXY, speedZ); break;
+            default: break;
+        }
     }
 };
 
@@ -108,7 +98,7 @@ class AnticheatWorldScript : public WorldScript
 public:
     AnticheatWorldScript() : WorldScript("AnticheatWorldScript", { WORLDHOOK_ON_UPDATE, WORLDHOOK_ON_AFTER_CONFIG_LOAD }) { }
 
-    void OnUpdate(uint32 /* diff */) override // unusued parameter
+    void OnUpdate(uint32 /*diff*/) override
     {
         if (GameTime::GetUptime() > lastIterationPlayer)
         {
@@ -116,8 +106,8 @@ public:
 
             uint32 savedCount = 0;
             WorldSessionMgr::SessionMap const& sessionMap = sWorldSessionMgr->GetAllSessions();
-            for (WorldSessionMgr::SessionMap::const_iterator itr = sessionMap.begin(); itr != sessionMap.end(); ++itr)
-                if (Player* plr = itr->second->GetPlayer())
+            for (auto const& [id, session] : sessionMap)
+                if (Player* plr = session->GetPlayer())
                     if (sAnticheatMgr->SavePlayerData(plr, true))
                         ++savedCount;
 
@@ -128,10 +118,10 @@ public:
 
     void OnAfterConfigLoad(bool reload) override
     {
-        sAnticheatMgr->LoadConfig(); //  执行新加的配置初始化
+        sAnticheatMgr->LoadConfig();
         if (!reload)
             lastIterationPlayer = GameTime::GetUptime() + Seconds(sAnticheatMgr->GetSaveReportsTime());
-        LOG_INFO("module", "AnticheatModule Loaded.");
+        LOG_INFO("module", "AnticheatModule (server-auth) Loaded.");
     }
 };
 
