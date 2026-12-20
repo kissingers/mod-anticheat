@@ -104,13 +104,7 @@ public:
         {
             lastIterationPlayer = GameTime::GetUptime() + Seconds(sAnticheatMgr->GetSaveReportsTime());
 
-            uint32 savedCount = 0;
-            WorldSessionMgr::SessionMap const& sessionMap = sWorldSessionMgr->GetAllSessions();
-            for (auto const& [id, session] : sessionMap)
-                if (Player* plr = session->GetPlayer())
-                    if (sAnticheatMgr->SavePlayerData(plr, true))
-                        ++savedCount;
-
+            uint32 const savedCount = sAnticheatMgr->SaveDirtyReports();
             if (savedCount > 0)
                 LOG_INFO("module", "Saving reports for {} updated players.", savedCount);
         }

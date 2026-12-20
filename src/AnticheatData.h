@@ -63,9 +63,6 @@ public:
     uint32 GetTypeReports(uint8 type) const { return typeReports[type]; }
     void SetTypeReports(uint8 type, uint32 amount) { typeReports[type] = amount; }
 
-    float GetAverage() const { return average; }
-    void SetAverage(float val) { average = val; }
-
     uint32 GetCreationTime() const { return creationTime; }
     void SetCreationTime(uint32 val) { creationTime = val; }
 
@@ -162,7 +159,6 @@ private:
     uint32 typeReports[MAX_REPORT_TYPES] = {};
     uint32 tempReports[MAX_REPORT_TYPES] = {};
     uint32 tempReportsTimer[MAX_REPORT_TYPES] = {};
-    float average = 0.0f;
     uint32 creationTime = 0;
     uint32 kickCount = 0;
     uint32 jailCount = 0;

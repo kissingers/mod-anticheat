@@ -35,7 +35,7 @@
 
 class Player;
 
-// Matches the 4 category columns in players_reports_status / daily_players_reports
+// Matches the 4 category columns in `模块_反外挂`
 enum ReportTypes : uint8
 {
     REPORT_MOVEMENT  = 0,
@@ -59,7 +59,7 @@ public:
     }
 
     void StartHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode);
-    bool SavePlayerData(Player* player, bool onlyIfDirty = false);
+    uint32 SaveDirtyReports();
 
     void HandlePlayerLogin(Player* player);
     void HandlePlayerLogout(Player* player);

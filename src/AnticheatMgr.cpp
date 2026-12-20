@@ -252,13 +252,20 @@ namespace
         return data.GetTotalReports() > 0 || data.GetKickCount() > 0 || data.GetJailCount() > 0 || data.GetBanCount() > 0;
     }
 
-    void SaveReportRow(char const* tableName, uint32 guidLow, AnticheatData const& d)
+    float ComputeAverage(AnticheatData const& d, uint32 nowSec)
+    {
+        if (d.GetTotalReports() == 0 || d.GetCreationTime() == 0 || nowSec <= d.GetCreationTime())
+            return 0.0f;
+        return static_cast<float>(d.GetTotalReports()) / static_cast<float>(nowSec - d.GetCreationTime());
+    }
+
+    void SaveReportRow(uint32 guidLow, AnticheatData const& d)
     {
         CharacterDatabase.Execute(
-            "REPLACE INTO {} (guid,creation_time,average,total_reports,movement_reports,authority_reports,"
-            "knockback_reports,terrain_reports,kick_count,jail_count,ban_count) "
-            "VALUES ({},{},{},{},{},{},{},{},{},{},{});",
-            tableName, guidLow, d.GetCreationTime(), d.GetAverage(), d.GetTotalReports(),
+            "REPLACE INTO `模块_反外挂` (`guid`,`首次违规时间`,`总违规次数`,`运动异常次数`,`状态异常次数`,"
+            "`防击退次数`,`地形异常次数`,`踢出次数`,`监禁次数`,`封禁次数`) "
+            "VALUES ({},{},{},{},{},{},{},{},{},{});",
+            guidLow, d.GetCreationTime(), d.GetTotalReports(),
             d.GetTypeReports(REPORT_MOVEMENT), d.GetTypeReports(REPORT_AUTHORITY),
             d.GetTypeReports(REPORT_KNOCKBACK), d.GetTypeReports(REPORT_TERRAIN),
             d.GetKickCount(), d.GetJailCount(), d.GetBanCount());
@@ -267,7 +274,6 @@ namespace
     void ResetReportData(AnticheatData& data)
     {
         data.SetTotalReports(0);
-        data.SetAverage(0.0f);
         data.SetCreationTime(0);
         data.SetKickCount(0);
         data.SetJailCount(0);
@@ -967,7 +973,6 @@ void AnticheatMgr::CheckBGStart(Player* player, MovementInfo const& movementInfo
 void AnticheatMgr::HandlePlayerLogin(Player* player)
 {
     uint32 const guidLow = player->GetGUID().GetCounter();
-    CharacterDatabase.Execute("DELETE FROM `players_reports_status` WHERE `guid` = {}", guidLow);
 
     AnticheatData& data = m_Players[player->GetGUID()];
     data.SetPosition(player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), player->GetOrientation(), player->GetMapId());
@@ -978,23 +983,19 @@ void AnticheatMgr::HandlePlayerLogin(Player* player)
     SyncExpectedMoveFlags(player, data);
 
     if (QueryResult result = CharacterDatabase.Query(
-        "SELECT `creation_time`, `average`, `total_reports`, `movement_reports`, `authority_reports`, "
-        "`knockback_reports`, `terrain_reports`, `kick_count`, `jail_count`, `ban_count` "
-        "FROM `daily_players_reports` WHERE `guid` = {};", guidLow))
+        "SELECT `首次违规时间`, `总违规次数`, `运动异常次数`, `状态异常次数`, "
+        "`防击退次数`, `地形异常次数`, `踢出次数`, `监禁次数`, `封禁次数` "
+        "FROM `模块_反外挂` WHERE `guid` = {};", guidLow))
     {
         Field* fields = result->Fetch();
         data.SetCreationTime(fields[0].Get<uint32>());
-        data.SetAverage(fields[1].Get<float>());
-        data.SetTotalReports(fields[2].Get<uint32>());
+        data.SetTotalReports(fields[1].Get<uint32>());
         for (uint8 i = 0; i < MAX_REPORT_TYPES; ++i)
-            data.SetTypeReports(i, fields[3 + i].Get<uint32>());
-        data.SetKickCount(fields[7].Get<uint32>());
-        data.SetJailCount(fields[8].Get<uint32>());
-        data.SetBanCount(fields[9].Get<uint32>());
+            data.SetTypeReports(i, fields[2 + i].Get<uint32>());
+        data.SetKickCount(fields[6].Get<uint32>());
+        data.SetJailCount(fields[7].Get<uint32>());
+        data.SetBanCount(fields[8].Get<uint32>());
         data.isDirty = false;
-
-        if (HasAnyReports(data))
-            SavePlayerData(player);
     }
 }
 
@@ -1002,9 +1003,8 @@ void AnticheatMgr::HandlePlayerLogout(Player* player)
 {
     auto it = m_Players.find(player->GetGUID());
     if (it != m_Players.end() && HasAnyReports(it->second))
-        SaveReportRow("daily_players_reports", player->GetGUID().GetCounter(), it->second);
+        SaveReportRow(player->GetGUID().GetCounter(), it->second);
 
-    CharacterDatabase.Execute("DELETE FROM `players_reports_status` WHERE `guid` = {}", player->GetGUID().GetCounter());
     m_Players.erase(player->GetGUID());
 }
 
@@ -1114,22 +1114,20 @@ void AnticheatMgr::HandleServerMoveState(Player* player, uint32 moveFlag, bool e
         ExtendGrace(d.flagGraceUntil[idx], nowMs, ComputeControlGraceMs(latency));
 }
 
-bool AnticheatMgr::SavePlayerData(Player* player, bool onlyIfDirty)
+uint32 AnticheatMgr::SaveDirtyReports()
 {
-    auto it = m_Players.find(player->GetGUID());
-    if (it == m_Players.end())
-        return false;
-
-    AnticheatData& d = it->second;
-    if (onlyIfDirty && !d.isDirty)
-        return false;
-
-    d.isDirty = false;
-    uint32 const guidLow = player->GetGUID().GetCounter();
-    SaveReportRow("players_reports_status", guidLow, d);
-    if (HasAnyReports(d))
-        SaveReportRow("daily_players_reports", guidLow, d);
-    return true;
+    uint32 savedCount = 0;
+    for (auto& [guid, d] : m_Players)
+    {
+        if (!d.isDirty)
+            continue;
+        d.isDirty = false;
+        if (!HasAnyReports(d))
+            continue;
+        SaveReportRow(guid.GetCounter(), d);
+        ++savedCount;
+    }
+    return savedCount;
 }
 
 uint32 AnticheatMgr::GetTotalReports(ObjectGuid guid)
@@ -1141,7 +1139,9 @@ uint32 AnticheatMgr::GetTotalReports(ObjectGuid guid)
 float AnticheatMgr::GetAverage(ObjectGuid guid)
 {
     auto it = m_Players.find(guid);
-    return it != m_Players.end() ? it->second.GetAverage() : 0.0f;
+    if (it == m_Players.end())
+        return 0.0f;
+    return ComputeAverage(it->second, static_cast<uint32>(GameTime::GetGameTime().count()));
 }
 
 uint32 AnticheatMgr::GetTypeReports(ObjectGuid guid, ReportTypes type)
@@ -1219,10 +1219,6 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes category, char const*
     data.SetTypeReports(category, data.GetTypeReports(category) + 1);
     data.isDirty = true;
 
-    uint32 const diffTime = nowSec - data.GetCreationTime();
-    if (diffTime > 0)
-        data.SetAverage(float(data.GetTotalReports()) / float(diffTime));
-
     uint32 const totalReports = data.GetTotalReports();
     SendGMReport(player, data, category, reason, detail, critical);
 
@@ -1277,7 +1273,8 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes category, char const*
         data.SetKickCount(kickCount);
         data.SetJailCount(jailCount);
         data.SetBanCount(banCount);
-        SavePlayerData(player);
+        SaveReportRow(player->GetGUID().GetCounter(), data);
+        data.isDirty = false;
 
         if (needJailFirst)
             applyJail();
@@ -1294,14 +1291,16 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes category, char const*
         jailCount = std::max(jailCount + 1, totalReports / m_reportsForJail);
         data.SetKickCount(kickCount);
         data.SetJailCount(jailCount);
-        SavePlayerData(player);
+        SaveReportRow(player->GetGUID().GetCounter(), data);
+        data.isDirty = false;
         applyJail();
     }
     else if (reachedKick)
     {
         kickCount = std::max(kickCount + 1, totalReports / m_reportsForKick);
         data.SetKickCount(kickCount);
-        SavePlayerData(player);
+        SaveReportRow(player->GetGUID().GetCounter(), data);
+        data.isDirty = false;
         LOG_INFO("anticheat.module", "AnticheatMgr:: Auto-kick player {} ({}) (total: {}, kick #{})", player->GetName(), player->GetGUID().ToString(), totalReports, kickCount);
         player->GetSession()->KickPlayer(true);
         announce(m_announceKick, "多次触发反外挂检测，已被踢出游戏。", "触发反外挂阈值，已自动踢出！");
@@ -1310,26 +1309,32 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes category, char const*
 
 void AnticheatMgr::AnticheatGlobalCommand(ChatHandler* handler)
 {
-    for (auto const& [id, session] : sWorldSessionMgr->GetAllSessions())
-        if (Player* plr = session->GetPlayer())
-            SavePlayerData(plr, true);
-
-    if (QueryResult resultDB = CharacterDatabase.Query("SELECT `guid`, `average`, `total_reports` FROM `players_reports_status` WHERE `total_reports` != 0 ORDER BY `total_reports` DESC LIMIT 3;"))
+    uint32 const nowSec = static_cast<uint32>(GameTime::GetGameTime().count());
+    struct OnlineStat { Player* player; uint32 total; float avg; };
+    std::vector<OnlineStat> top;
+    top.reserve(m_Players.size());
+    for (auto const& [guid, data] : m_Players)
     {
-        handler->PSendSysMessage("=============================");
-        handler->PSendSysMessage("违规次数最多的在线玩家:");
-        do
-        {
-            Field* f = resultDB->Fetch();
-            ObjectGuid guid = ObjectGuid::Create<HighGuid::Player>(f[0].Get<uint32>());
-            if (Player* player = ObjectAccessor::FindConnectedPlayer(guid))
-                handler->PSendSysMessage("玩家: {} 累计次数: {} 平均频率: {}", handler->playerLink(player->GetName()), f[2].Get<uint32>(), f[1].Get<float>());
-        } while (resultDB->NextRow());
+        if (data.GetTotalReports() == 0)
+            continue;
+        if (Player* p = ObjectAccessor::FindConnectedPlayer(guid))
+            top.push_back({ p, data.GetTotalReports(), ComputeAverage(data, nowSec) });
     }
-    else
+
+    if (top.empty())
     {
         handler->PSendSysMessage("未找到违规记录。");
+        return;
     }
+
+    std::sort(top.begin(), top.end(), [](OnlineStat const& a, OnlineStat const& b) { return a.total > b.total; });
+    if (top.size() > 3)
+        top.resize(3);
+
+    handler->PSendSysMessage("=============================");
+    handler->PSendSysMessage("违规次数最多的在线玩家:");
+    for (auto const& s : top)
+        handler->PSendSysMessage("玩家: {} 累计次数: {} 平均频率: {}", handler->playerLink(s.player->GetName()), s.total, s.avg);
 }
 
 void AnticheatMgr::AnticheatDeleteCommand(ObjectGuid guid)
@@ -1338,22 +1343,20 @@ void AnticheatMgr::AnticheatDeleteCommand(ObjectGuid guid)
     {
         for (auto& [k, data] : m_Players)
             ResetReportData(data);
-        CharacterDatabase.Execute("DELETE FROM `players_reports_status`;");
-        CharacterDatabase.Execute("DELETE FROM `daily_players_reports`;");
+        CharacterDatabase.Execute("DELETE FROM `模块_反外挂`;");
     }
     else
     {
         auto it = m_Players.find(guid);
         if (it != m_Players.end())
             ResetReportData(it->second);
-        CharacterDatabase.Execute("DELETE FROM `players_reports_status` WHERE `guid` = {};", guid.GetCounter());
-        CharacterDatabase.Execute("DELETE FROM `daily_players_reports` WHERE `guid` = {};", guid.GetCounter());
+        CharacterDatabase.Execute("DELETE FROM `模块_反外挂` WHERE `guid` = {};", guid.GetCounter());
     }
 }
 
 void AnticheatMgr::AnticheatPurgeCommand(ChatHandler* /*handler*/)
 {
-    CharacterDatabase.Execute("TRUNCATE TABLE `daily_players_reports`;");
+    CharacterDatabase.Execute("TRUNCATE TABLE `模块_反外挂`;");
     for (auto& [k, data] : m_Players)
         ResetReportData(data);
 }

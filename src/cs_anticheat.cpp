@@ -182,7 +182,7 @@ public:
             return false;
 
         sAnticheatMgr->AnticheatDeleteCommand(player->GetGUID());
-        handler->PSendSysMessage("Anticheat players_reports_status deleted for player %s", player->GetName());
+        handler->PSendSysMessage("已清理玩家 %s 的反外挂记录（模块_反外挂）。", player->GetName());
         return true;
     }
 
@@ -326,7 +326,7 @@ public:
     static bool HandleAntiCheatPurgeCommand(ChatHandler* handler)
     {
         sAnticheatMgr->AnticheatPurgeCommand(handler);
-        handler->PSendSysMessage("The Anticheat daily_players_reports has been purged.");
+        handler->PSendSysMessage("已清空反外挂记录表（模块_反外挂）。");
         return true;
     }
 };
