@@ -37,8 +37,22 @@ Anticheat.SaveReportsTime = 601
 #   - 累计记录保存在角色库 `模块_反外挂`，可用 .anticheat delete / parole / purge 清理。
 ###################################################################################################
 
-Anticheat.ReportsForKick = 30
+#     Anticheat.ReportsForKick
+#       说明: 每累计多少次违规自动踢出玩家（0 = 关闭）
+#       默认: 10
+
+Anticheat.ReportsForKick = 10
+
+#     Anticheat.ReportsForJail
+#       说明: 每累计多少次违规自动监禁玩家（0 = 关闭）
+#       默认: 50
+
 Anticheat.ReportsForJail = 50
+
+#     Anticheat.ReportsForBan
+#       说明: 每累计多少次违规自动封禁账号（0 = 关闭）
+#       默认: 70
+
 Anticheat.ReportsForBan = 70
 
 #     Anticheat.AnnounceKick / AnnounceJail / AnnounceBan
@@ -100,8 +114,8 @@ Anticheat.AlertBroadcastAll = 0
 
 #     Anticheat.AlertFrequency.Normal / Critical
 #       说明: 向在线 GM 报警并同步写入日志（anticheat.module）的频率（第 1 次必定报警）。
-#             Normal: 常规类（加速/飞行/水行/爬墙/连跳/定身/重力/Z轴/水下）
-#             Critical: 高危类（瞬移/平面瞬移/防击退/无掉落伤害）
+#             Normal: 常规类（加速/飞行/水行/爬墙/定身/水下/Z轴）
+#             Critical: 高危类（瞬移/平面瞬移/防击退/无掉落伤害/跳跃/重力/战场抢跑）
 #       默认: Normal = 5, Critical = 1
 
 Anticheat.AlertFrequency.Normal = 5

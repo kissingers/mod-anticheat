@@ -123,7 +123,7 @@ private:
     bool m_alertBroadcastAll = false;
 
     // Cumulative punishment thresholds (0 = disabled)
-    uint32 m_reportsForKick = 30;
+    uint32 m_reportsForKick = 10;
     uint32 m_reportsForJail = 50;
     uint32 m_reportsForBan = 70;
     bool m_announceKick = true;

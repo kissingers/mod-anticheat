@@ -442,9 +442,8 @@ void AnticheatMgr::StartHackDetection(Player* player, MovementInfo const& moveme
 void AnticheatMgr::CheckMovement(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, uint32 nowMs, bool canTeleport, LiquidStatus liquidStatus)
 {
     uint32 const mapId = player->GetMapId();
-    uint32 const latencyMs = player->GetSession() ? player->GetSession()->GetLatency() : 0;
 
-    // Server teleport / map change / external spell grace: reset baseline only.
+    // 服务端传送 / 换图 / 外部施法宽限：仅重置基线后快速返回
     if (canTeleport || player->IsBeingTeleported() || !data.hasSpeedBase || data.speedBaseMapId != mapId
         || IsGraceActive(nowMs, data.externalSpeedGraceUntil))
     {
@@ -454,6 +453,8 @@ void AnticheatMgr::CheckMovement(Player* player, MovementInfo const& movementInf
         data.SetSpeedBase(movementInfo.pos, movementInfo.time, mapId);
         return;
     }
+
+    uint32 const latencyMs = player->GetSession() ? player->GetSession()->GetLatency() : 0;
 
     UnitMoveType const moveType = ResolveMoveTypeFromFlags(movementInfo.flags);
     float const currentSpeed = player->GetSpeed(moveType);
@@ -1380,7 +1381,7 @@ void AnticheatMgr::LoadConfig()
     m_alertFreqCritical = std::max(1u, sConfigMgr->GetOption<uint32>("Anticheat.AlertFrequency.Critical", 1));
     m_alertBroadcastAll = sConfigMgr->GetOption<bool>("Anticheat.AlertBroadcastAll", false);
 
-    m_reportsForKick = sConfigMgr->GetOption<uint32>("Anticheat.ReportsForKick", 30);
+    m_reportsForKick = sConfigMgr->GetOption<uint32>("Anticheat.ReportsForKick", 10);
     m_reportsForJail = sConfigMgr->GetOption<uint32>("Anticheat.ReportsForJail", 50);
     m_reportsForBan = sConfigMgr->GetOption<uint32>("Anticheat.ReportsForBan", 70);
     m_announceKick = sConfigMgr->GetOption<bool>("Anticheat.AnnounceKick", true);
