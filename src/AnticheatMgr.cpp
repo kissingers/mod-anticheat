@@ -1387,7 +1387,7 @@ void AnticheatMgr::LoadConfig()
     m_announceJail = sConfigMgr->GetOption<bool>("Anticheat.AnnounceJail", true);
     m_announceBan = sConfigMgr->GetOption<bool>("Anticheat.AnnounceBan", true);
 
-    ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptAuraIDs", "1953, 36554"), m_exemptAuraIds);
+    ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptAuraIDs", ""), m_exemptAuraIds);
     ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptCastSpellIDs", ""), m_exemptCastSpellIds);
 
     LOG_INFO("module", "Anticheat (server-auth): loaded - Move:{} Auth:{} KB:{} Terrain:{} Tol:{}% ExemptAuras:{} ExemptCasts:{}",
