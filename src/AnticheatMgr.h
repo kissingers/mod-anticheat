@@ -60,6 +60,7 @@ public:
 
     void StartHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode);
     uint32 SaveDirtyReports();
+    void ResetDailyCounters();
 
     void HandlePlayerLogin(Player* player);
     void HandlePlayerLogout(Player* player);
@@ -86,6 +87,7 @@ public:
     [[nodiscard]] bool HasExemptCastSpells() const { return !m_exemptCastSpellIds.empty(); }
     [[nodiscard]] bool IsLoginMessageEnabled() const { return m_loginMessage; }
     [[nodiscard]] uint32 GetSaveReportsTime() const { return m_saveReportsTime; }
+    [[nodiscard]] uint32 GetResetDays() const { return m_resetDays; }
 
     AnticheatPlayersDataMap m_Players;
 
@@ -109,6 +111,7 @@ private:
     bool m_enabledOnGmAccounts = false;
     bool m_loginMessage = true;
     uint32 m_saveReportsTime = 601;
+    uint32 m_resetDays = 1;
 
     // 4 merged detection categories
     bool m_detectMovement = true;

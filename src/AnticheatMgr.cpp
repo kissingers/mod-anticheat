@@ -259,16 +259,32 @@ namespace
         return static_cast<float>(d.GetTotalReports()) / static_cast<float>(nowSec - d.GetCreationTime());
     }
 
-    void SaveReportRow(uint32 guidLow, AnticheatData const& d)
+    // 按增量累加写入 DB，确保重启/定时清零内存计数后历史累计永不丢失（首次违规时间仅在建行时写入）
+    bool FlushReportDelta(uint32 guidLow, AnticheatData& d)
     {
+        if (!d.HasPendingReports())
+            return false;
+
         CharacterDatabase.Execute(
-            "REPLACE INTO `模块_反外挂` (`guid`,`首次违规时间`,`总违规次数`,`运动异常次数`,`状态异常次数`,"
+            "INSERT INTO `模块_反外挂` (`guid`,`首次违规时间`,`总违规次数`,`运动异常次数`,`状态异常次数`,"
             "`防击退次数`,`地形异常次数`,`踢出次数`,`监禁次数`,`封禁次数`) "
-            "VALUES ({},{},{},{},{},{},{},{},{},{});",
-            guidLow, d.GetCreationTime(), d.GetTotalReports(),
-            d.GetTypeReports(REPORT_MOVEMENT), d.GetTypeReports(REPORT_AUTHORITY),
-            d.GetTypeReports(REPORT_KNOCKBACK), d.GetTypeReports(REPORT_TERRAIN),
-            d.GetKickCount(), d.GetJailCount(), d.GetBanCount());
+            "VALUES ({},{},{},{},{},{},{},{},{},{}) "
+            "ON DUPLICATE KEY UPDATE "
+            "`总违规次数`=`总违规次数`+VALUES(`总违规次数`),"
+            "`运动异常次数`=`运动异常次数`+VALUES(`运动异常次数`),"
+            "`状态异常次数`=`状态异常次数`+VALUES(`状态异常次数`),"
+            "`防击退次数`=`防击退次数`+VALUES(`防击退次数`),"
+            "`地形异常次数`=`地形异常次数`+VALUES(`地形异常次数`),"
+            "`踢出次数`=`踢出次数`+VALUES(`踢出次数`),"
+            "`监禁次数`=`监禁次数`+VALUES(`监禁次数`),"
+            "`封禁次数`=`封禁次数`+VALUES(`封禁次数`);",
+            guidLow, d.GetCreationTime(), d.pendingTotal,
+            d.pendingType[REPORT_MOVEMENT], d.pendingType[REPORT_AUTHORITY],
+            d.pendingType[REPORT_KNOCKBACK], d.pendingType[REPORT_TERRAIN],
+            d.pendingKick, d.pendingJail, d.pendingBan);
+
+        d.ClearPending();
+        return true;
     }
 
     void ResetReportData(AnticheatData& data)
@@ -278,7 +294,7 @@ namespace
         data.SetKickCount(0);
         data.SetJailCount(0);
         data.SetBanCount(0);
-        data.isDirty = false;
+        data.ClearPending();
         for (uint8 i = 0; i < MAX_REPORT_TYPES; ++i)
         {
             data.SetTempReports(0, i);
@@ -973,8 +989,7 @@ void AnticheatMgr::CheckBGStart(Player* player, MovementInfo const& movementInfo
 
 void AnticheatMgr::HandlePlayerLogin(Player* player)
 {
-    uint32 const guidLow = player->GetGUID().GetCounter();
-
+    // 仅使用当前 24h/本次运行周期的内存计数，不从数据库回读历史记录（重启自然归零）
     AnticheatData& data = m_Players[player->GetGUID()];
     data.SetPosition(player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), player->GetOrientation(), player->GetMapId());
     data.ResetSpeedBase();
@@ -982,31 +997,18 @@ void AnticheatMgr::HandlePlayerLogin(Player* player)
     data.lastSpeedMoveType = static_cast<uint8>(ResolveMoveTypeFromFlags(player->GetUnitMovementFlags()));
     data.lastSpeedModeRate = player->GetSpeed(static_cast<UnitMoveType>(data.lastSpeedMoveType));
     SyncExpectedMoveFlags(player, data);
-
-    if (QueryResult result = CharacterDatabase.Query(
-        "SELECT `首次违规时间`, `总违规次数`, `运动异常次数`, `状态异常次数`, "
-        "`防击退次数`, `地形异常次数`, `踢出次数`, `监禁次数`, `封禁次数` "
-        "FROM `模块_反外挂` WHERE `guid` = {};", guidLow))
-    {
-        Field* fields = result->Fetch();
-        data.SetCreationTime(fields[0].Get<uint32>());
-        data.SetTotalReports(fields[1].Get<uint32>());
-        for (uint8 i = 0; i < MAX_REPORT_TYPES; ++i)
-            data.SetTypeReports(i, fields[2 + i].Get<uint32>());
-        data.SetKickCount(fields[6].Get<uint32>());
-        data.SetJailCount(fields[7].Get<uint32>());
-        data.SetBanCount(fields[8].Get<uint32>());
-        data.isDirty = false;
-    }
 }
 
 void AnticheatMgr::HandlePlayerLogout(Player* player)
 {
     auto it = m_Players.find(player->GetGUID());
-    if (it != m_Players.end() && HasAnyReports(it->second))
-        SaveReportRow(player->GetGUID().GetCounter(), it->second);
+    if (it == m_Players.end())
+        return;
 
-    m_Players.erase(player->GetGUID());
+    FlushReportDelta(player->GetGUID().GetCounter(), it->second);
+    // 同日内保留有违规记录者的内存计数（防止被踢重登清零逃避监禁/封禁）；零记录者立即释放
+    if (!HasAnyReports(it->second))
+        m_Players.erase(it);
 }
 
 void AnticheatMgr::HandlePlayerSpellCast(Player* player, uint32 spellId)
@@ -1119,16 +1121,27 @@ uint32 AnticheatMgr::SaveDirtyReports()
 {
     uint32 savedCount = 0;
     for (auto& [guid, d] : m_Players)
-    {
-        if (!d.isDirty)
-            continue;
-        d.isDirty = false;
-        if (!HasAnyReports(d))
-            continue;
-        SaveReportRow(guid.GetCounter(), d);
-        ++savedCount;
-    }
+        if (FlushReportDelta(guid.GetCounter(), d))
+            ++savedCount;
     return savedCount;
+}
+
+void AnticheatMgr::ResetDailyCounters()
+{
+    // 先把未落库增量全部累加进数据库（永不清库），再重置内存计数并回收离线条目
+    SaveDirtyReports();
+    for (auto it = m_Players.begin(); it != m_Players.end(); )
+    {
+        if (!ObjectAccessor::FindConnectedPlayer(it->first))
+        {
+            it = m_Players.erase(it);
+        }
+        else
+        {
+            ResetReportData(it->second);
+            ++it;
+        }
+    }
 }
 
 uint32 AnticheatMgr::GetTotalReports(ObjectGuid guid)
@@ -1218,7 +1231,8 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes category, char const*
 
     data.SetTotalReports(data.GetTotalReports() + 1);
     data.SetTypeReports(category, data.GetTypeReports(category) + 1);
-    data.isDirty = true;
+    ++data.pendingTotal;
+    ++data.pendingType[category];
 
     uint32 const totalReports = data.GetTotalReports();
     SendGMReport(player, data, category, reason, detail, critical);
@@ -1264,18 +1278,27 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes category, char const*
         announce(m_announceJail, "多次触发反外挂检测，已被监禁。", "触发反外挂阈值，已自动监禁！");
     };
 
-    if (reachedBan)
+    auto commitPunishment = [&](uint32 newKick, uint32 newJail, uint32 newBan)
     {
-        bool const needJailFirst = jailEnabled && (jailCount == 0 || reachedJail);
-        if (jailEnabled) jailCount = std::max(needJailFirst ? jailCount + 1 : jailCount, totalReports / m_reportsForJail);
-        if (kickEnabled) kickCount = std::max(kickCount, totalReports / m_reportsForKick);
-        banCount = std::max(banCount + 1, totalReports / m_reportsForBan);
-
+        data.pendingKick += (newKick - kickCount);
+        data.pendingJail += (newJail - jailCount);
+        data.pendingBan  += (newBan - banCount);
+        kickCount = newKick;
+        jailCount = newJail;
+        banCount  = newBan;
         data.SetKickCount(kickCount);
         data.SetJailCount(jailCount);
         data.SetBanCount(banCount);
-        SaveReportRow(player->GetGUID().GetCounter(), data);
-        data.isDirty = false;
+        FlushReportDelta(player->GetGUID().GetCounter(), data);
+    };
+
+    if (reachedBan)
+    {
+        bool const needJailFirst = jailEnabled && (jailCount == 0 || reachedJail);
+        commitPunishment(
+            kickEnabled ? std::max(kickCount, totalReports / m_reportsForKick) : kickCount,
+            jailEnabled ? std::max(needJailFirst ? jailCount + 1 : jailCount, totalReports / m_reportsForJail) : jailCount,
+            std::max(banCount + 1, totalReports / m_reportsForBan));
 
         if (needJailFirst)
             applyJail();
@@ -1288,20 +1311,15 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes category, char const*
     }
     else if (reachedJail)
     {
-        if (kickEnabled) kickCount = std::max(kickCount, totalReports / m_reportsForKick);
-        jailCount = std::max(jailCount + 1, totalReports / m_reportsForJail);
-        data.SetKickCount(kickCount);
-        data.SetJailCount(jailCount);
-        SaveReportRow(player->GetGUID().GetCounter(), data);
-        data.isDirty = false;
+        commitPunishment(
+            kickEnabled ? std::max(kickCount, totalReports / m_reportsForKick) : kickCount,
+            std::max(jailCount + 1, totalReports / m_reportsForJail),
+            banCount);
         applyJail();
     }
     else if (reachedKick)
     {
-        kickCount = std::max(kickCount + 1, totalReports / m_reportsForKick);
-        data.SetKickCount(kickCount);
-        SaveReportRow(player->GetGUID().GetCounter(), data);
-        data.isDirty = false;
+        commitPunishment(std::max(kickCount + 1, totalReports / m_reportsForKick), jailCount, banCount);
         LOG_INFO("anticheat.module", "AnticheatMgr:: Auto-kick player {} ({}) (total: {}, kick #{})", player->GetName(), player->GetGUID().ToString(), totalReports, kickCount);
         player->GetSession()->KickPlayer(true);
         announce(m_announceKick, "多次触发反外挂检测，已被踢出游戏。", "触发反外挂阈值，已自动踢出！");
@@ -1368,6 +1386,7 @@ void AnticheatMgr::LoadConfig()
     m_enabledOnGmAccounts = sConfigMgr->GetOption<bool>("Anticheat.EnabledOnGmAccounts", false);
     m_loginMessage = sConfigMgr->GetOption<bool>("Anticheat.LoginMessage", true);
     m_saveReportsTime = sConfigMgr->GetOption<uint32>("Anticheat.SaveReportsTime", 601);
+    m_resetDays = sConfigMgr->GetOption<uint32>("Anticheat.ResetDays", 1);
 
     m_detectMovement = sConfigMgr->GetOption<bool>("Anticheat.Detect.Movement", true);
     m_detectAuthority = sConfigMgr->GetOption<bool>("Anticheat.Detect.Authority", true);
@@ -1391,7 +1410,7 @@ void AnticheatMgr::LoadConfig()
     ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptAuraIDs", ""), m_exemptAuraIds);
     ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptCastSpellIDs", ""), m_exemptCastSpellIds);
 
-    LOG_INFO("module", "Anticheat (server-auth): loaded - Move:{} Auth:{} KB:{} Terrain:{} Tol:{}% ExemptAuras:{} ExemptCasts:{}",
+    LOG_INFO("module", "Anticheat (server-auth): loaded - Move:{} Auth:{} KB:{} Terrain:{} Tol:{}% ResetDays:{} ExemptAuras:{} ExemptCasts:{}",
         m_detectMovement, m_detectAuthority, m_detectKnockback, m_detectTerrain,
-        tolerancePct, m_exemptAuraIds.size(), m_exemptCastSpellIds.size());
+        tolerancePct, m_resetDays, m_exemptAuraIds.size(), m_exemptCastSpellIds.size());
 }

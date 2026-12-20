@@ -149,7 +149,27 @@ public:
     Position rootAnchorPos;
     bool hasRootAnchor = false;
 
-    bool isDirty = false;
+    bool HasPendingReports() const
+    {
+        return pendingTotal > 0 || pendingKick > 0 || pendingJail > 0 || pendingBan > 0;
+    }
+
+    void ClearPending()
+    {
+        pendingTotal = 0;
+        for (uint8 i = 0; i < MAX_REPORT_TYPES; ++i)
+            pendingType[i] = 0;
+        pendingKick = 0;
+        pendingJail = 0;
+        pendingBan = 0;
+    }
+
+    // 尚未刷写到数据库的增量（用于重启/定时清零内存时仍保留 DB 历史累计）
+    uint32 pendingTotal = 0;
+    uint32 pendingType[MAX_REPORT_TYPES] = {};
+    uint32 pendingKick = 0;
+    uint32 pendingJail = 0;
+    uint32 pendingBan = 0;
 
 private:
     uint32 lastOpcode = 0;

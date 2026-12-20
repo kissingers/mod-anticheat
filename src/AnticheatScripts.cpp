@@ -31,6 +31,7 @@
 #include "WorldSessionMgr.h"
 
 static Seconds lastIterationPlayer = 0s;
+static Seconds nextDailyReset = 0s;
 
 class AnticheatPlayerScript : public PlayerScript
 {
@@ -100,9 +101,18 @@ public:
 
     void OnUpdate(uint32 /*diff*/) override
     {
-        if (GameTime::GetUptime() > lastIterationPlayer)
+        Seconds const uptime = GameTime::GetUptime();
+        uint32 const resetDays = sAnticheatMgr->GetResetDays();
+        if (resetDays > 0 && uptime >= nextDailyReset)
         {
-            lastIterationPlayer = GameTime::GetUptime() + Seconds(sAnticheatMgr->GetSaveReportsTime());
+            nextDailyReset = uptime + Seconds(uint64(resetDays) * 86400u);
+            sAnticheatMgr->ResetDailyCounters();
+            LOG_INFO("module", "Anticheat: {}d in-memory counters reset (DB cumulative history preserved).", resetDays);
+        }
+
+        if (uptime > lastIterationPlayer)
+        {
+            lastIterationPlayer = uptime + Seconds(sAnticheatMgr->GetSaveReportsTime());
 
             uint32 const savedCount = sAnticheatMgr->SaveDirtyReports();
             if (savedCount > 0)
@@ -113,8 +123,14 @@ public:
     void OnAfterConfigLoad(bool reload) override
     {
         sAnticheatMgr->LoadConfig();
-        if (!reload)
-            lastIterationPlayer = GameTime::GetUptime() + Seconds(sAnticheatMgr->GetSaveReportsTime());
+        if (!reload || nextDailyReset == 0s)
+        {
+            Seconds const uptime = GameTime::GetUptime();
+            if (!reload)
+                lastIterationPlayer = uptime + Seconds(sAnticheatMgr->GetSaveReportsTime());
+            uint32 const resetDays = sAnticheatMgr->GetResetDays();
+            nextDailyReset = resetDays > 0 ? uptime + Seconds(uint64(resetDays) * 86400u) : 0s;
+        }
         LOG_INFO("module", "AnticheatModule (server-auth) Loaded.");
     }
 };
