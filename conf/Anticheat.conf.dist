@@ -115,7 +115,7 @@ Anticheat.AlertFrequency.Critical = 1
 #     Anticheat.ExemptAuraIDs
 #       说明: 持有这些持续光环期间跳过运动学/地形/未授权飞行检测（如闪现 1953、暗影步 36554）
 
-Anticheat.ExemptAuraIDs = "1953, 36554, 45839"
+Anticheat.ExemptAuraIDs = "1953, 36554"
 
 #     Anticheat.ExemptCastSpellIDs
 #       说明: 豁免无持续光环的瞬发位移技能（施放后跳过下一帧检测并给短时速度宽限）

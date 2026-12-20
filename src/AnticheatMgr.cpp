@@ -181,8 +181,8 @@ namespace
             { MOVEMENTFLAG_BACKWARD,        "后" },
             { MOVEMENTFLAG_STRAFE_LEFT,     "左平移" },
             { MOVEMENTFLAG_STRAFE_RIGHT,    "右平移" },
-            { MOVEMENTFLAG_TURN_LEFT,       "左转" },
-            { MOVEMENTFLAG_TURN_RIGHT,      "右转" },
+            { MOVEMENTFLAG_LEFT,            "左转" },
+            { MOVEMENTFLAG_RIGHT,           "右转" },
             { MOVEMENTFLAG_WALKING,         "步行" },
             { MOVEMENTFLAG_ROOT,            "定身" },
             { MOVEMENTFLAG_FALLING,         "下落" },
@@ -379,8 +379,8 @@ void AnticheatMgr::StartHackDetection(Player* player, MovementInfo const& moveme
     uint32 const nowMs = getMSTime();
     uint32 const mapId = player->GetMapId();
 
-    // Layer 0: Server-controlled movement / transport / vehicle / taxi / spline / cast exemption fast exits.
-    if (data.skipNextCheck || player->GetVehicle() || player->IsInFlight() || player->m_mover != player
+    // 第 0 层：服务端托管运动/载具/飞行点/控制权转移/被魅惑/样条强制移动/施法豁免快退
+    if (data.skipNextCheck || player->GetVehicle() || player->IsInFlight() || player->IsCharmed() || player->m_mover != player
         || (player->movespline && !player->movespline->Finalized())
         || IsOnValidTransport(player, movementInfo))
     {
@@ -460,7 +460,8 @@ void AnticheatMgr::CheckMovement(Player* player, MovementInfo const& movementInf
     }
     else if (data.lastSpeedModeRate > currentSpeed + 0.05f)
     {
-        ExtendSpeedGrace(data, data.lastSpeedModeRate, nowMs, 500u);
+        // 切换移动模式降速（如飞行入水、进屋强制解除鸟形态、跑步切走路）同样使用随延迟缩放的宽限（ACK 到达后会自动收紧到 +250ms）
+        ExtendSpeedGrace(data, data.lastSpeedModeRate, nowMs, ComputeSpeedGraceMs(latencyMs));
     }
 
     float allowedSpeed = currentSpeed;
@@ -862,11 +863,15 @@ void AnticheatMgr::CheckTerrain(Player* player, MovementInfo const& movementInfo
     uint32 const flags = movementInfo.flags;
     uint32 const expected = data.expectedMoveFlags;
 
-    // 1. No-fall-damage check (only on big drop with falling flag and no slow/safe fall or impulse)
+    // 1. 无掉落伤害检测（对齐 Player::HandleFall 豁免条件，避免死灵/漂浮/飞行/落水/服端关掉摔伤时误报）
     float const zDiff = lastPos.GetPositionZ() - posZ;
-    if (zDiff > 14.57f && ((flags & MOVEMENTFLAG_FALLING) || (data.GetLastMovementInfo().flags & MOVEMENTFLAG_FALLING))
-        && !data.impulseActive && !(expected & (MOVEMENTFLAG_FALLING_SLOW | MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_DISABLE_GRAVITY))
-        && !player->HasAuraType(SPELL_AURA_GHOST) && !player->HasAuraType(SPELL_AURA_FEATHER_FALL) && !player->HasAuraType(SPELL_AURA_SAFE_FALL)
+    if (zDiff > 14.57f && sWorld->getRate(RATE_DAMAGE_FALL) > 0.0f && player->IsAlive()
+        && ((flags & MOVEMENTFLAG_FALLING) || (data.GetLastMovementInfo().flags & MOVEMENTFLAG_FALLING))
+        && !data.impulseActive && !(expected & (MOVEMENTFLAG_FALLING_SLOW | MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_DISABLE_GRAVITY | MOVEMENTFLAG_HOVER))
+        && !player->IsInWater() && liquidStatus != LIQUID_MAP_UNDER_WATER
+        && !player->HasAuraType(SPELL_AURA_GHOST) && !player->HasAuraType(SPELL_AURA_FEATHER_FALL)
+        && !player->HasAuraType(SPELL_AURA_SAFE_FALL) && !player->HasAuraType(SPELL_AURA_HOVER)
+        && !HasAnyFlightAura(player)
         && !(liquidStatus == LIQUID_MAP_WATER_WALK && (player->HasAuraType(SPELL_AURA_WATER_WALK) || (expected & MOVEMENTFLAG_WATERWALKING))))
     {
         int32 const safeFall = player->GetTotalAuraModifier(SPELL_AURA_SAFE_FALL);
@@ -1379,7 +1384,7 @@ void AnticheatMgr::LoadConfig()
     m_announceJail = sConfigMgr->GetOption<bool>("Anticheat.AnnounceJail", true);
     m_announceBan = sConfigMgr->GetOption<bool>("Anticheat.AnnounceBan", true);
 
-    ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptAuraIDs", "1953, 36554, 45839"), m_exemptAuraIds);
+    ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptAuraIDs", "1953, 36554"), m_exemptAuraIds);
     ParseSpellIds(sConfigMgr->GetOption<std::string>("Anticheat.ExemptCastSpellIDs", ""), m_exemptCastSpellIds);
 
     LOG_INFO("module", "Anticheat (server-auth): loaded - Move:{} Auth:{} KB:{} Terrain:{} Tol:{}% ExemptAuras:{} ExemptCasts:{}",
