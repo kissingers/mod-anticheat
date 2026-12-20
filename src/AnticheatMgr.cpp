@@ -314,7 +314,7 @@ void AnticheatMgr::StartHackDetection(Player* player, MovementInfo const& moveme
     {
         AntiSwimHackDetection(player, movementInfo, opcode, data, ctx);
     }
-    AntiKnockBackHackDetection(player, movementInfo, data, ctx);
+    AntiKnockBackHackDetection(player, movementInfo, opcode, data, ctx);
     NoFallDamageDetection(player, movementInfo, data, ctx);
     if (Battleground* bg = player->GetBattleground())
     {
@@ -1139,27 +1139,38 @@ void AnticheatMgr::AntiSwimHackDetection(Player* player, MovementInfo const& mov
 }
 
 // basic detection
-void AnticheatMgr::AntiKnockBackHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, MoveFrameCtx& ctx)
+void AnticheatMgr::AntiKnockBackHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, MoveFrameCtx& ctx)
 {
     if (!m_antiKnockBack)
         return;
+
+    auto clearKnockback = [&]()
+    {
+        player->SetCanKnockback(false);
+        data.knockbackGraceUntil = 0;
+        data.hasKnockbackDir = false;
+        data.knockbackStartedFalling = false;
+    };
 
     // If no knockback is pending or player is rooted, clear any prior grace window and skip.
     if (!player->CanKnockback() || player->HasUnitState(UNIT_STATE_ROOT))
     {
         data.knockbackGraceUntil = 0;
         data.hasKnockbackDir = false;
+        data.knockbackStartedFalling = false;
         return;
     }
 
+    // Any real X/Y/Z displacement (> 0.01 yd) proves the client reacted to the knockback.
+    constexpr float KNOCKBACK_MIN_DIST_SQ = 0.0001f;
     uint32 const nowMs = ctx.nowMs;
-    // First packet after SMSG_MOVE_KNOCK_BACK: record start pos and start bounded grace to absorb in-flight packets.
+
+    // Fallback if HandlePlayerKnockback didn't initialize the window (e.g. legacy path).
     if (data.knockbackGraceUntil == 0)
     {
-        if (movementInfo.pos.GetExactDistSq(data.GetLastMovementInfo().pos) > 0.25f)
+        if (movementInfo.pos.GetExactDistSq(data.GetLastMovementInfo().pos) > KNOCKBACK_MIN_DIST_SQ)
         {
-            player->SetCanKnockback(false);
-            data.hasKnockbackDir = false;
+            clearKnockback();
             return;
         }
         uint32 const latency = player->GetSession() ? player->GetSession()->GetLatency() : 0;
@@ -1168,14 +1179,16 @@ void AnticheatMgr::AntiKnockBackHackDetection(Player* player, MovementInfo const
         if (data.knockbackGraceUntil == 0)
             data.knockbackGraceUntil = 1;
         data.knockbackStartPos = movementInfo.pos;
+        data.knockbackStartedFalling = data.GetLastMovementInfo().HasMovementFlag(MOVEMENTFLAG_FALLING);
         return;
     }
 
-    if (movementInfo.pos.GetExactDistSq(data.knockbackStartPos) > 0.25f)
+    float const distSq = movementInfo.pos.GetExactDistSq(data.knockbackStartPos);
+    bool const enteredFall = data.hasKnockbackDir && data.knockbackSpeedZ > 0.01f && !data.knockbackStartedFalling
+        && (movementInfo.HasMovementFlag(MOVEMENTFLAG_FALLING) || opcode == MSG_MOVE_FALL_LAND);
+    if (distSq > KNOCKBACK_MIN_DIST_SQ || enteredFall)
     {
-        player->SetCanKnockback(false);
-        data.knockbackGraceUntil = 0;
-        data.hasKnockbackDir = false;
+        clearKnockback();
         return;
     }
 
@@ -1187,9 +1200,7 @@ void AnticheatMgr::AntiKnockBackHackDetection(Player* player, MovementInfo const
     {
         if (data.knockbackSpeedXY <= 0.01f && data.knockbackSpeedZ <= 0.01f)
         {
-            player->SetCanKnockback(false);
-            data.knockbackGraceUntil = 0;
-            data.hasKnockbackDir = false;
+            clearKnockback();
             return;
         }
 
@@ -1216,22 +1227,19 @@ void AnticheatMgr::AntiKnockBackHackDetection(Player* player, MovementInfo const
 
             if (blocked)
             {
-                player->SetCanKnockback(false);
-                data.knockbackGraceUntil = 0;
-                data.hasKnockbackDir = false;
+                clearKnockback();
                 return;
             }
         }
     }
 
     // Grace expired with no meaningful knockback displacement: report once and clear flag to avoid spam.
+    float const dist = std::sqrt(distSq);
     std::string detail = data.hasKnockbackDir
-        ? Acore::StringFormat(" 击退未位移 xyz:{:.2f},{:.2f},{:.2f} 方向:{:.2f},{:.2f}", movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ(), data.knockbackCos, data.knockbackSin)
-        : Acore::StringFormat(" 击退未位移 xyz:{:.2f},{:.2f},{:.2f}", movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ());
+        ? Acore::StringFormat(" 击退未位移 xyz:{:.2f},{:.2f},{:.2f} 位移:{:.3f} 方向:{:.2f},{:.2f}", movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ(), dist, data.knockbackCos, data.knockbackSin)
+        : Acore::StringFormat(" 击退未位移 xyz:{:.2f},{:.2f},{:.2f} 位移:{:.3f}", movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ(), dist);
     BuildReport(player, ANTIKNOCK_BACK_HACK_REPORT, detail, &data);
-    player->SetCanKnockback(false);
-    data.knockbackGraceUntil = 0;
-    data.hasKnockbackDir = false;
+    clearKnockback();
 }
 
 // basic detection
@@ -1480,12 +1488,19 @@ void AnticheatMgr::HandlePlayerKnockback(Player* player, float vcos, float vsin,
     if (it == m_Players.end())
         return;
 
+    uint32 const latency = player->GetSession() ? player->GetSession()->GetLatency() : 0;
+    uint32 const graceMs = ComputeControlGraceMs(latency);
+    uint32 const nowMs = getMSTime();
+    it->second.knockbackStartPos = player->GetPosition();
     it->second.knockbackCos = vcos;
     it->second.knockbackSin = vsin;
     it->second.knockbackSpeedXY = speedXY;
     it->second.knockbackSpeedZ = speedZ;
+    it->second.knockbackStartedFalling = player->HasUnitMovementFlag(MOVEMENTFLAG_FALLING);
     it->second.hasKnockbackDir = true;
-    it->second.knockbackGraceUntil = 0;
+    it->second.knockbackGraceUntil = nowMs + graceMs;
+    if (it->second.knockbackGraceUntil == 0)
+        it->second.knockbackGraceUntil = 1;
 }
 
 bool AnticheatMgr::SavePlayerData(Player* player, bool onlyIfDirty)

@@ -129,7 +129,7 @@ private:
         void WalkOnWaterHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, MoveFrameCtx& ctx);
         void ZAxisHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, MoveFrameCtx& ctx);
         void AntiSwimHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, MoveFrameCtx& ctx);
-        void AntiKnockBackHackDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, MoveFrameCtx& ctx);
+        void AntiKnockBackHackDetection(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, MoveFrameCtx& ctx);
         void NoFallDamageDetection(Player* player, MovementInfo const& movementInfo, AnticheatData& data, MoveFrameCtx& ctx);
         void BGreport(Player* player, MovementInfo const& movementInfo, AnticheatData& data);
         void BGStartExploit(Player* player, MovementInfo const& movementInfo, AnticheatData& data);

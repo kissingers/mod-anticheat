@@ -113,6 +113,7 @@ public:
     float knockbackSpeedXY = 0.0f;
     float knockbackSpeedZ = 0.0f;
     bool hasKnockbackDir = false;
+    bool knockbackStartedFalling = false;
     uint32 lastMoveServerTimeMs = 0;
     uint32 lastTeleportLagExemptMs = 0;
     uint32 timeRollbackWindowMs = 0;
