@@ -1122,7 +1122,10 @@ void AnticheatMgr::HandlePlayerUpdateZone(Player* player, uint32 newArea)
         WorldLocation loc(JAIL_MAP_ID, JAIL_X, JAIL_Y, JAIL_Z, JAIL_O);
         player->SetHomebind(loc, JAIL_AREA_ID);
         if (player->TeleportTo(loc))
-            ChatHandler(player->GetSession()).SendSysMessage("尚处于监禁期，不要乱跑！");
+        {
+            std::string msg = Acore::StringFormat("|cffff0000[反外挂] 玩家 {} 尝试越狱失败，已重新监禁。|r", player->GetName());
+            sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, msg.c_str());
+        }
     }
 }
 
