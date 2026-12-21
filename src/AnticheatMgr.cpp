@@ -241,6 +241,7 @@ namespace
             case MSG_MOVE_SET_FACING:                  return "转向";
             case MSG_MOVE_SET_PITCH:                   return "俯仰";
             case MSG_MOVE_HEARTBEAT:                   return "心跳";
+            case CMSG_MOVE_SET_FLY:                    return "切换飞行";
             case CMSG_FORCE_RUN_SPEED_CHANGE_ACK:      return "跑速确认";
             case CMSG_FORCE_WALK_SPEED_CHANGE_ACK:     return "走速确认";
             case CMSG_FORCE_RUN_BACK_SPEED_CHANGE_ACK: return "后退速确认";
@@ -456,7 +457,7 @@ void AnticheatMgr::StartHackDetection(Player* player, MovementInfo const& moveme
 
     // Layer 2: Cold-path terrain & fall checks (ZAxis + TeleportPlane + NoFallDamage)
     if (m_detectTerrain)
-        CheckTerrain(player, movementInfo, opcode, data, liquidStatus);
+        CheckTerrain(player, movementInfo, opcode, data, canTeleport, liquidStatus);
 
     data.lastMoveServerTimeMs = nowMs;
     data.SetLastInformations(movementInfo, opcode, mapId);
@@ -518,9 +519,11 @@ void AnticheatMgr::CheckMovement(Player* player, MovementInfo const& movementInf
     if (data.isAirborne && (isFalling || isFallLand))
         allowedSpeed = std::max(allowedSpeed, data.airborneSpeedRate);
 
-    // 服务端下发的物理冲量信封（KnockbackFrom / JumpTo）：
-    // 把本帧允许速度抬高到真实 speedXY（并非关闭检测，超速仍会命中），落地后再按尾窗快速收回。
-    bool const impulseActive = data.impulseActive && IsGraceActive(nowMs, data.impulseUntil);
+    // 服务端下发的物理冲量信封（KnockbackFrom / JumpTo / Pull / Jump）：
+    // 把本帧允许速度抬高到真实 speedXY（并非关闭检测，超速仍会命中），落地后再按尾窗快速收回；
+    // 若击飞/拉拽坠入深渊导致实际滞空超平地估算，只要仍在下落且距起飞未超 10s 硬上限，继续保留信封。
+    bool const impulseStillFalling = data.impulseActive && isFalling && static_cast<int32>(nowMs - data.impulseStartMs) >= 0 && (nowMs - data.impulseStartMs) < 10000u;
+    bool const impulseActive = data.impulseActive && (IsGraceActive(nowMs, data.impulseUntil) || impulseStillFalling);
     if (impulseActive)
         allowedSpeed = std::max(allowedSpeed, data.impulseSpeedXY);
     else if (data.impulseActive && !player->CanKnockback())
@@ -701,6 +704,13 @@ void AnticheatMgr::CheckMovement(Player* player, MovementInfo const& movementInf
     float const clientSpeedRate = dist / dtSec;
     data.SetSpeedBase(movementInfo.pos, movementInfo.time, mapId);
 
+    // 服务端限速为 0（定身/切飞行高延迟竞态）时跳过速度债务累积，避免挪 0.8 码误报加速；无视定身由 CheckAuthority 负责
+    if (allowedSpeed <= 0.01f)
+    {
+        finalizeFrame();
+        return;
+    }
+
     float const maxAllowedDist = allowedSpeed * m_speedAllowedMultiplier * dtSec;
     float const excess = dist - maxAllowedDist;
     if (excess > 0.0f)
@@ -741,13 +751,27 @@ void AnticheatMgr::CheckAuthority(Player* player, MovementInfo const& movementIn
             BuildReport(player, REPORT_AUTHORITY, "飞行", Acore::StringFormat(" 未授权飞行 状态:{}", FormatMovementFlags(flags)), false, &data);
     }
 
-    // 2. Disable gravity flag consistency
+    // 2. Disable gravity / slow-fall / hover flag consistency (blocks real no-fall-damage flag spoofing)
     if ((flags & MOVEMENTFLAG_DISABLE_GRAVITY) && !(expected & MOVEMENTFLAG_DISABLE_GRAVITY) && !IsGraceActive(nowMs, data.flagGraceUntil[1]))
     {
         if (!player->IsAlive() || player->HasAuraType(SPELL_AURA_GHOST) || HasAnyFlightAura(player))
             data.expectedMoveFlags |= MOVEMENTFLAG_DISABLE_GRAVITY;
         else
             BuildReport(player, REPORT_AUTHORITY, "重力", Acore::StringFormat(" 未授权无重力 状态:{}", FormatMovementFlags(flags)), true, &data);
+    }
+    if ((flags & MOVEMENTFLAG_FALLING_SLOW) && !(expected & MOVEMENTFLAG_FALLING_SLOW) && !IsGraceActive(nowMs, data.flagGraceUntil[2]))
+    {
+        if (player->HasAuraType(SPELL_AURA_FEATHER_FALL))
+            data.expectedMoveFlags |= MOVEMENTFLAG_FALLING_SLOW;
+        else
+            BuildReport(player, REPORT_AUTHORITY, "缓落", Acore::StringFormat(" 未授权缓落 状态:{}", FormatMovementFlags(flags)), true, &data);
+    }
+    if ((flags & MOVEMENTFLAG_HOVER) && !(expected & MOVEMENTFLAG_HOVER) && !IsGraceActive(nowMs, data.flagGraceUntil[3]))
+    {
+        if (player->HasAuraType(SPELL_AURA_HOVER))
+            data.expectedMoveFlags |= MOVEMENTFLAG_HOVER;
+        else
+            BuildReport(player, REPORT_AUTHORITY, "漂浮", Acore::StringFormat(" 未授权漂浮 状态:{}", FormatMovementFlags(flags)), true, &data);
     }
 
     // 3. Water-walk flag consistency (spoofed flag OR flat walking on water surface without flag)
@@ -885,7 +909,7 @@ void AnticheatMgr::CheckKnockback(Player* player, MovementInfo const& movementIn
     clearKnockback();
 }
 
-void AnticheatMgr::CheckTerrain(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, LiquidStatus liquidStatus)
+void AnticheatMgr::CheckTerrain(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, bool canTeleport, LiquidStatus liquidStatus)
 {
     Position const& lastPos = data.GetLastMovementInfo().pos;
     float const posZ = movementInfo.pos.GetPositionZ();
@@ -893,27 +917,9 @@ void AnticheatMgr::CheckTerrain(Player* player, MovementInfo const& movementInfo
     uint32 const flags = movementInfo.flags;
     uint32 const expected = data.expectedMoveFlags;
 
-    // 1. 无掉落伤害检测（对齐 Player::HandleFall 豁免条件，避免死灵/漂浮/飞行/落水/服端关掉摔伤时误报）
-    float const zDiff = lastPos.GetPositionZ() - posZ;
-    if (zDiff > 14.57f && sWorld->getRate(RATE_DAMAGE_FALL) > 0.0f && player->IsAlive()
-        && ((flags & MOVEMENTFLAG_FALLING) || (data.GetLastMovementInfo().flags & MOVEMENTFLAG_FALLING))
-        && !data.impulseActive && !(expected & (MOVEMENTFLAG_FALLING_SLOW | MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_DISABLE_GRAVITY | MOVEMENTFLAG_HOVER))
-        && !player->IsInWater() && liquidStatus != LIQUID_MAP_UNDER_WATER
-        && !player->HasAuraType(SPELL_AURA_GHOST) && !player->HasAuraType(SPELL_AURA_FEATHER_FALL)
-        && !player->HasAuraType(SPELL_AURA_SAFE_FALL) && !player->HasAuraType(SPELL_AURA_HOVER)
-        && !HasAnyFlightAura(player)
-        && !(liquidStatus == LIQUID_MAP_WATER_WALK && (player->HasAuraType(SPELL_AURA_WATER_WALK) || (expected & MOVEMENTFLAG_WATERWALKING))))
-    {
-        int32 const safeFall = player->GetTotalAuraModifier(SPELL_AURA_SAFE_FALL);
-        float const damagePerc = 0.018f * (zDiff - safeFall) - 0.2426f;
-        uint32 const damage = static_cast<uint32>(std::max(0.0f, damagePerc) * player->GetMaxHealth() * sWorld->getRate(RATE_DAMAGE_FALL));
-        if (damage == 0 && !player->IsImmunedToDamageOrSchool(SPELL_SCHOOL_MASK_NORMAL))
-            BuildReport(player, REPORT_TERRAIN, "无掉落伤害", Acore::StringFormat(" 落差:{:.2f} 预计伤害:{} 状态:{}", zDiff, damage, FormatMovementFlags(flags)), true, &data);
-    }
-
-    // 2. Z 轴悬空与平面瞬移：先用服务端已缓存的 GetFloorZ() 做廉价筛选（过滤 INVALID_HEIGHT=-100000），
-    //    99.9% 的正常地面跑动不会触发昂贵的 GetMapHeight() VMap 射线和光环/区域查询。
-    if (!moved2d || data.impulseActive || liquidStatus == LIQUID_MAP_ABOVE_WATER || !player->IsAlive()
+    // 忽略Z轴（统一覆盖：空中踏空平走 + 地下穿地挂；无掉落伤害已在服务端 HandleFall 结算，伪造缓落/漂浮/无重力由 CheckAuthority 拦截）
+    if (!moved2d || canTeleport || player->IsBeingTeleported() || data.impulseActive || !player->IsAlive()
+        || liquidStatus == LIQUID_MAP_ABOVE_WATER
         || data.GetLastOpcode() == MSG_MOVE_JUMP || opcode == MSG_MOVE_FALL_LAND
         || (flags & (MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_FLYING | MOVEMENTFLAG_WATERWALKING | MOVEMENTFLAG_FALLING | MOVEMENTFLAG_SWIMMING))
         || (expected & (MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_DISABLE_GRAVITY | MOVEMENTFLAG_FALLING_SLOW | MOVEMENTFLAG_HOVER | MOVEMENTFLAG_WATERWALKING)))
@@ -927,9 +933,9 @@ void AnticheatMgr::CheckTerrain(Player* player, MovementInfo const& movementInfo
         return;
 
     bool const flatMove = (lastPos.GetPositionZ() == posZ);
-    bool const maybeZAxis = flatMove && (pZ >= floorZ + 2.5f);
-    bool const maybeTelePlane = (std::fabs(floorZ - pZ) > 2.0f);
-    if (!maybeZAxis && !maybeTelePlane)
+    bool const maybeHover = flatMove && (pZ >= floorZ + 2.5f);
+    bool const maybeUnderground = (pZ < floorZ - 2.5f);
+    if (!maybeHover && !maybeUnderground)
         return;
 
     if (player->IsInWater() || HasAnyExemptAura(player) || HasAnyFlightAura(player))
@@ -948,23 +954,29 @@ void AnticheatMgr::CheckTerrain(Player* player, MovementInfo const& movementInfo
     if (!TryGetValidGroundZ(player->GetMapHeight(player->GetPositionX(), player->GetPositionY(), pZ), mapHeight))
         return;
 
-    // Flat 2D movement hovering > 2.5 yd above both GetFloorZ and GetMapHeight (catches M2 bridges).
-    if (maybeZAxis && pZ >= mapHeight + 2.5f)
+    // 空中踏空平走：高于 GetFloorZ 与 GetMapHeight 均 >= 2.5 码（排除 M2 桥面）
+    if (maybeHover && pZ >= mapHeight + 2.5f)
     {
-        if (!player->HasAuraType(SPELL_AURA_FEATHER_FALL) && !player->HasAuraType(SPELL_AURA_SAFE_FALL))
-            BuildReport(player, REPORT_TERRAIN, "忽略Z轴", Acore::StringFormat(" 玩家Z:{:.2f} 地面Z:{:.2f} 离地:{:.2f}", pZ, mapHeight, pZ - mapHeight), false, &data);
+        if (!player->HasAuraType(SPELL_AURA_SAFE_FALL))
+            BuildReport(player, REPORT_TERRAIN, "忽略Z轴",
+                Acore::StringFormat(" 悬空 玩家Z:{:.2f} 地面Z:{:.2f} 离地:{:.2f} 状态:{} 指令:{} 地图:{}",
+                    pZ, mapHeight, pZ - mapHeight, FormatMovementFlags(flags), FormatMoveOpcode(opcode), player->GetMapId()),
+                false, &data);
         return;
     }
 
-    // Grounded movement > 2 yd above or below valid terrain.
-    if (maybeTelePlane)
+    // 地下穿地：低于有效地面 > 2.5 码（且 topZ == mapHeight 排除洞穴/多层建筑下层）
+    if (maybeUnderground && pZ < mapHeight - 2.5f)
     {
         float topZ = 0.0f;
         if (TryGetValidGroundZ(player->GetMapHeight(player->GetPositionX(), player->GetPositionY(), MAX_HEIGHT), topZ)
             && topZ == mapHeight
-            && !player->HasAuraType(SPELL_AURA_GHOST) && !player->HasAuraType(SPELL_AURA_WATER_BREATHING))
+            && !player->HasAuraType(SPELL_AURA_WATER_BREATHING))
         {
-            BuildReport(player, REPORT_TERRAIN, "平面瞬移", Acore::StringFormat(" 地面Z:{:.2f} 玩家Z:{:.2f} 高度差:{:+.2f}", floorZ, pZ, pZ - floorZ), true, &data);
+            BuildReport(player, REPORT_TERRAIN, "忽略Z轴",
+                Acore::StringFormat(" 穿地 地面Z:{:.2f} 玩家Z:{:.2f} 深度:{:+.2f} 状态:{} 指令:{} 地图:{}",
+                    floorZ, pZ, pZ - floorZ, FormatMovementFlags(flags), FormatMoveOpcode(opcode), player->GetMapId()),
+                false, &data);
         }
     }
 }

@@ -105,7 +105,7 @@ private:
     void CheckMovement(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, uint32 nowMs, bool canTeleport, LiquidStatus liquidStatus);
     void CheckAuthority(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, uint32 nowMs, bool canTeleport, LiquidStatus liquidStatus);
     void CheckKnockback(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, uint32 nowMs);
-    void CheckTerrain(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, LiquidStatus liquidStatus);
+    void CheckTerrain(Player* player, MovementInfo const& movementInfo, uint32 opcode, AnticheatData& data, bool canTeleport, LiquidStatus liquidStatus);
     void CheckBGStart(Player* player, MovementInfo const& movementInfo, AnticheatData& data);
 
     void BuildReport(Player* player, ReportTypes category, char const* reason, std::string const& detail = "", bool critical = false, AnticheatData* dataPtr = nullptr);
