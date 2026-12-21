@@ -28,7 +28,6 @@
 #include "Chat.h"
 #include "AnticheatMgr.h"
 #include "Player.h"
-#include "SpellAuras.h"
 #include "DatabaseEnv.h"
 
 #if AC_COMPILER == AC_COMPILER_GNU
@@ -36,14 +35,6 @@
 #endif
 
 using namespace Acore::ChatCommands;
-
-enum Spells
-{
-    SHACKLES = 38505,
-    LFG_SPELL_DUNGEON_DESERTER = 71041,
-    BG_SPELL_DESERTER = 26013,
-    SILENCED = 23207
-};
 
 class anticheat_commandscript : public CommandScript
 {
@@ -110,34 +101,11 @@ public:
 
         Player* pTarget = player->GetConnectedPlayer();
 
-        // teleport both to jail.
+        // teleport GM to jail.
         if (!handler->IsConsole())
-        {
-            handler->GetSession()->GetPlayer()->TeleportTo(1, 16226.5f, 16403.6f, -64.5f, 3.2f);
-        }
+            handler->GetSession()->GetPlayer()->TeleportTo(1, 16227.80f, 16403.01f, -64.38f, 3.51117f);
 
-        // GM Jail Location is uncommit and used as default for the jailing. Feel free to commit it out with double forward slashes (//) and uncommit,
-        // removing the double forward slashes (//) if you wish to use the other locations.
-        WorldLocation loc = WorldLocation(1, 16226.5f, 16403.6f, -64.5f, 3.2f);// GM Jail Location
-        //WorldLocation loc = WorldLocation(35, -98.0155, 149.8360,-40.3827, 3.2f);// Alliance Jail Stormwind Stockade Location
-        //WorldLocation loc = WorldLocation(0, -11139.1845, -1742.4421, -29.7365, 3.2f);// Horde Jail The Pit of Criminals Location
-
-        pTarget->TeleportTo(loc);
-        pTarget->SetHomebind(loc, 876);// GM Jail Homebind location
-        pTarget->CastSpell(pTarget, SHACKLES);// shackle him in place to ensure no exploit happens for jail break attempt
-        if (Aura* dungdesert = pTarget->AddAura(LFG_SPELL_DUNGEON_DESERTER, pTarget))
-        {
-            dungdesert->SetDuration(-1);
-        }
-        if (Aura* bgdesert = pTarget->AddAura(BG_SPELL_DESERTER, pTarget))
-        {
-            bgdesert->SetDuration(-1);
-        }
-        if (Aura* silent = pTarget->AddAura(SILENCED, pTarget))
-        {
-            silent->SetDuration(-1);
-        }
-
+        sAnticheatMgr->JailPlayer(pTarget);
         return true;
     }
 
@@ -150,25 +118,7 @@ public:
         if (!player)
             return false;
 
-        Player* pTarget = player->GetConnectedPlayer();
-
-        if (pTarget->GetTeamId() == TEAM_ALLIANCE)
-        {
-            WorldLocation Aloc = WorldLocation(0, -8833.37f, 628.62f, 94.00f, 1.06f);// Stormwind
-            pTarget->TeleportTo(0, -8833.37f, 628.62f, 94.00f, 1.06f);//Stormwind
-            pTarget->SetHomebind(Aloc, 1519);// Stormwind Homebind location
-        }
-        else
-        {
-            WorldLocation Hloc = WorldLocation(1, 1569.59f, -4397.63f, 7.7f, 0.54f);// Orgrimmar
-            pTarget->TeleportTo(1, 1569.59f, -4397.63f, 7.7f, 0.54f);//Orgrimmar
-            pTarget->SetHomebind(Hloc, 1653);// Orgrimmar Homebind location
-        }
-        pTarget->RemoveAura(SHACKLES);
-        pTarget->RemoveAura(LFG_SPELL_DUNGEON_DESERTER);
-        pTarget->RemoveAura(BG_SPELL_DESERTER);
-        pTarget->RemoveAura(SILENCED);
-        sAnticheatMgr->AnticheatDeleteCommand(pTarget->GetGUID());// deletes auto reports on player
+        sAnticheatMgr->ParolePlayer(player->GetConnectedPlayer());
         return true;
     }
 

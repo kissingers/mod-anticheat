@@ -36,6 +36,8 @@
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "SpellAuras.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "StringFormat.h"
 #include "Transport.h"
 #include "WorldSessionMgr.h"
@@ -62,12 +64,17 @@ namespace
     constexpr uint32 REAL_MOVING_FLAGS           = MOVEMENTFLAG_FORWARD | MOVEMENTFLAG_BACKWARD | MOVEMENTFLAG_STRAFE_LEFT | MOVEMENTFLAG_STRAFE_RIGHT | MOVEMENTFLAG_ASCENDING | MOVEMENTFLAG_DESCENDING;
     constexpr uint32 AUTH_FLAG_MASK              = MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_DISABLE_GRAVITY | MOVEMENTFLAG_FALLING_SLOW | MOVEMENTFLAG_HOVER | MOVEMENTFLAG_WATERWALKING | MOVEMENTFLAG_ROOT;
 
+    constexpr uint32 JAIL_MAP_ID                 = 1u;
+    constexpr uint32 JAIL_AREA_ID                = 876u;
+    constexpr float  JAIL_X                      = 16227.80f;
+    constexpr float  JAIL_Y                      = 16403.01f;
+    constexpr float  JAIL_Z                      = -64.38f;
+    constexpr float  JAIL_O                      = 3.51117f;
+
+    // 服务端专用隐藏标记（定义于 world.spell_dbc，免客户端补丁、可移动、仅命令/脚本可移除）
     enum Spells : uint32
     {
-        SHACKLES                   = 38505,
-        LFG_SPELL_DUNGEON_DESERTER = 71041,
-        BG_SPELL_DESERTER          = 26013,
-        SILENCED                   = 23207,
+        JAIL_AURA                  = 99001, // 反外挂永久监禁标记
         GHOST_AURA                 = 8326
     };
 
@@ -987,9 +994,64 @@ void AnticheatMgr::CheckBGStart(Player* player, MovementInfo const& movementInfo
         BuildReport(player, REPORT_MOVEMENT, "战场抢跑", Acore::StringFormat(" xyz:{:.1f},{:.1f},{:.1f}", x, y, movementInfo.pos.GetPositionZ()), true, &data);
 }
 
+void AnticheatMgr::PatchJailAuras()
+{
+    // 启动时兜底补齐反外挂监禁标记属性（主定义在 world.spell_dbc，此处额外补上 AttributesCu 强制存档）
+    if (SpellInfo* spell = const_cast<SpellInfo*>(sSpellMgr->GetSpellInfo(JAIL_AURA)))
+    {
+        spell->Attributes |= SPELL_ATTR0_DO_NOT_DISPLAY | SPELL_ATTR0_AURA_IS_DEBUFF | SPELL_ATTR0_NO_IMMUNITIES | SPELL_ATTR0_NO_AURA_CANCEL;
+        spell->AttributesEx |= SPELL_ATTR1_NO_AURA_ICON;
+        spell->AttributesEx3 |= SPELL_ATTR3_ALLOW_AURA_WHILE_DEAD;
+        spell->AttributesEx4 |= SPELL_ATTR4_ALLOW_ENETRING_ARENA;
+        spell->AttributesEx5 &= ~SPELL_ATTR5_REMOVE_ENTERING_ARENA;
+        spell->AttributesEx7 &= ~SPELL_ATTR7_DISABLE_AURA_WHILE_DEAD;
+        spell->AttributesCu |= SPELL_ATTR0_CU_FORCE_AURA_SAVING;
+        spell->AttributesCu &= ~SPELL_ATTR0_CU_AURA_CANNOT_BE_SAVED;
+        spell->Dispel = 0;
+        spell->AuraInterruptFlags = 0;
+        spell->Mechanic = 0;
+        for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
+            spell->Effects[i].Mechanic = 0;
+    }
+}
+
+void AnticheatMgr::JailPlayer(Player* player)
+{
+    if (!player)
+        return;
+
+    WorldLocation loc(JAIL_MAP_ID, JAIL_X, JAIL_Y, JAIL_Z, JAIL_O);
+    player->SetHomebind(loc, JAIL_AREA_ID);
+    player->TeleportTo(loc);
+    if (Aura* a = player->AddAura(JAIL_AURA, player))
+        a->SetDuration(-1);
+}
+
+void AnticheatMgr::ParolePlayer(Player* player)
+{
+    if (!player)
+        return;
+
+    player->RemoveAura(JAIL_AURA);
+    if (player->GetTeamId() == TEAM_ALLIANCE)
+    {
+        WorldLocation loc(0, -8833.37f, 628.62f, 94.00f, 1.06f);
+        player->SetHomebind(loc, 1519);
+        player->TeleportTo(loc);
+    }
+    else
+    {
+        WorldLocation loc(1, 1569.59f, -4397.63f, 7.7f, 0.54f);
+        player->SetHomebind(loc, 1653);
+        player->TeleportTo(loc);
+    }
+
+    AnticheatDeleteCommand(player->GetGUID());
+}
+
 void AnticheatMgr::HandlePlayerLogin(Player* player)
 {
-    // 仅使用当前 24h/本次运行周期的内存计数，不从数据库回读历史记录（重启自然归零）
+    // 仅使用当前周期的内存违规计数，不回读历史统计
     AnticheatData& data = m_Players[player->GetGUID()];
     data.SetPosition(player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), player->GetOrientation(), player->GetMapId());
     data.ResetSpeedBase();
@@ -1006,7 +1068,7 @@ void AnticheatMgr::HandlePlayerLogout(Player* player)
         return;
 
     FlushReportDelta(player->GetGUID().GetCounter(), it->second);
-    // 同日内保留有违规记录者的内存计数（防止被踢重登清零逃避监禁/封禁）；零记录者立即释放
+    // 同周期内保留有违规记录者的内存状态（防止被踢重登清零）；零记录者立即释放
     if (!HasAnyReports(it->second))
         m_Players.erase(it);
 }
@@ -1050,6 +1112,18 @@ void AnticheatMgr::HandlePlayerMapChanged(Player* player)
     it->second.lastSpeedMoveType = static_cast<uint8>(ResolveMoveTypeFromFlags(player->GetUnitMovementFlags()));
     it->second.lastSpeedModeRate = player->GetSpeed(static_cast<UnitMoveType>(it->second.lastSpeedMoveType));
     SyncExpectedMoveFlags(player, it->second);
+}
+
+void AnticheatMgr::HandlePlayerUpdateZone(Player* player, uint32 newArea)
+{
+    // 统一在 UpdateZone（覆盖上线/跨图/同图传送/复活）检查反外挂监禁标记，离开 GM 岛即抓回
+    if (player->HasAura(JAIL_AURA) && newArea != JAIL_AREA_ID)
+    {
+        WorldLocation loc(JAIL_MAP_ID, JAIL_X, JAIL_Y, JAIL_Z, JAIL_O);
+        player->SetHomebind(loc, JAIL_AREA_ID);
+        if (player->TeleportTo(loc))
+            ChatHandler(player->GetSession()).SendSysMessage("尚处于监禁期，不要乱跑！");
+    }
 }
 
 void AnticheatMgr::HandlePlayerUnderAckMount(Player* player)
@@ -1268,13 +1342,7 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes category, char const*
     auto applyJail = [&]()
     {
         LOG_INFO("anticheat.module", "AnticheatMgr:: Auto-jail player {} ({}) (total: {}, jail #{})", player->GetName(), player->GetGUID().ToString(), totalReports, jailCount);
-        WorldLocation loc(1, 16226.5f, 16403.6f, -64.5f, 3.2f);
-        player->TeleportTo(loc);
-        player->SetHomebind(loc, 876);
-        player->CastSpell(player, SHACKLES);
-        if (Aura* a = player->AddAura(LFG_SPELL_DUNGEON_DESERTER, player)) a->SetDuration(-1);
-        if (Aura* a = player->AddAura(BG_SPELL_DESERTER, player)) a->SetDuration(-1);
-        if (Aura* a = player->AddAura(SILENCED, player)) a->SetDuration(-1);
+        JailPlayer(player);
         announce(m_announceJail, "多次触发反外挂检测，已被监禁。", "触发反外挂阈值，已自动监禁！");
     };
 

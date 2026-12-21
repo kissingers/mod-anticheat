@@ -67,9 +67,14 @@ public:
     void HandlePlayerSpellCast(Player* player, uint32 spellId);
     void HandlePlayerBeforeTeleport(Player* player);
     void HandlePlayerMapChanged(Player* player);
+    void HandlePlayerUpdateZone(Player* player, uint32 newArea);
     void HandlePlayerUnderAckMount(Player* player);
     void HandlePlayerKnockback(Player* player, float vcos, float vsin, float speedXY, float speedZ);
     void HandleServerMoveState(Player* player, uint32 moveFlag, bool enable);
+
+    void PatchJailAuras();
+    void JailPlayer(Player* player);
+    void ParolePlayer(Player* player);
 
     uint32 GetTotalReports(ObjectGuid guid);
     float GetAverage(ObjectGuid guid);

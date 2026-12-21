@@ -42,6 +42,7 @@ public:
         PLAYERHOOK_ON_SPELL_CAST,
         PLAYERHOOK_ON_BEFORE_TELEPORT,
         PLAYERHOOK_ON_MAP_CHANGED,
+        PLAYERHOOK_ON_UPDATE_ZONE,
         PLAYERHOOK_ANTICHEAT_EVENT
     }) { }
 
@@ -79,6 +80,12 @@ public:
             sAnticheatMgr->HandlePlayerMapChanged(player);
     }
 
+    void OnPlayerUpdateZone(Player* player, uint32 /*newZone*/, uint32 newArea) override
+    {
+        if (player && sAnticheatMgr->IsEnabled())
+            sAnticheatMgr->HandlePlayerUpdateZone(player, newArea);
+    }
+
     void AnticheatEvent(Player* player, uint8 eventType, uint32 moveFlag, bool enable, float vcos, float vsin, float speedXY, float speedZ) override
     {
         if (!player || !sAnticheatMgr->IsEnabled())
@@ -97,7 +104,12 @@ public:
 class AnticheatWorldScript : public WorldScript
 {
 public:
-    AnticheatWorldScript() : WorldScript("AnticheatWorldScript", { WORLDHOOK_ON_UPDATE, WORLDHOOK_ON_AFTER_CONFIG_LOAD }) { }
+    AnticheatWorldScript() : WorldScript("AnticheatWorldScript", { WORLDHOOK_ON_STARTUP, WORLDHOOK_ON_UPDATE, WORLDHOOK_ON_AFTER_CONFIG_LOAD }) { }
+
+    void OnStartup() override
+    {
+        sAnticheatMgr->PatchJailAuras();
+    }
 
     void OnUpdate(uint32 /*diff*/) override
     {
