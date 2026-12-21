@@ -1116,15 +1116,21 @@ void AnticheatMgr::HandlePlayerMapChanged(Player* player)
 
 void AnticheatMgr::HandlePlayerUpdateZone(Player* player, uint32 newArea)
 {
-    // 统一在 UpdateZone（覆盖上线/跨图/同图传送/复活）检查反外挂监禁标记，离开 GM 岛即抓回
+    // 统一在 UpdateZone（覆盖上线/跨图/同图传送/复活）检查反外挂监禁标记，离开 GM 岛必定抓回；仅对全服通告做全局 1 秒节流
     if (player->HasAura(JAIL_AURA) && newArea != JAIL_AREA_ID)
     {
         WorldLocation loc(JAIL_MAP_ID, JAIL_X, JAIL_Y, JAIL_Z, JAIL_O);
         player->SetHomebind(loc, JAIL_AREA_ID);
         if (player->TeleportTo(loc))
         {
-            std::string msg = Acore::StringFormat("|cffff0000[反外挂] 玩家 {} 尝试越狱失败，已重新监禁。|r", player->GetName());
-            sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, msg.c_str());
+            static uint32 lastJailMsgMs = 0;
+            uint32 const nowMs = getMSTime();
+            if (lastJailMsgMs == 0 || getMSTimeDiff(lastJailMsgMs, nowMs) >= 1000u)
+            {
+                lastJailMsgMs = nowMs ? nowMs : 1u;
+                std::string msg = Acore::StringFormat("|cffff0000[反外挂] 玩家 {} 尝试越狱失败，已重新监禁。|r", player->GetName());
+                sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, msg.c_str());
+            }
         }
     }
 }
