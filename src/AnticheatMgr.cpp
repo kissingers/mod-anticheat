@@ -1128,7 +1128,7 @@ void AnticheatMgr::HandlePlayerUpdateZone(Player* player, uint32 newArea)
             if (lastJailMsgMs == 0 || getMSTimeDiff(lastJailMsgMs, nowMs) >= 1000u)
             {
                 lastJailMsgMs = nowMs ? nowMs : 1u;
-                std::string msg = Acore::StringFormat("|cffff0000[反外挂] 玩家 {} 尝试越狱失败，已重新监禁。|r", player->GetName());
+                std::string msg = Acore::StringFormat("|cffff0000[反外挂] 玩家 |Hplayer:{}|h[{}]|h 尝试越狱失败，已重新监禁。|r", player->GetName(), player->GetName());
                 sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, msg.c_str());
             }
         }
@@ -1335,7 +1335,7 @@ void AnticheatMgr::BuildReport(Player* player, ReportTypes category, char const*
     {
         if (broadcast)
         {
-            std::string msg = Acore::StringFormat("[反外挂] 玩家 {} {}", player->GetName(), serverText);
+            std::string msg = Acore::StringFormat("[反外挂] 玩家 |Hplayer:{}|h[{}]|h {}", player->GetName(), player->GetName(), serverText);
             sWorldSessionMgr->SendServerMessage(SERVER_MSG_STRING, msg.c_str());
         }
         else

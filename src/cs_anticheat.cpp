@@ -132,7 +132,7 @@ public:
             return false;
 
         sAnticheatMgr->AnticheatDeleteCommand(player->GetGUID());
-        handler->PSendSysMessage("已清理玩家 %s 的反外挂记录（模块_反外挂）。", player->GetName());
+        handler->PSendSysMessage("已清理玩家 {} 的反外挂记录（模块_反外挂）。", handler->playerLink(player->GetName()));
         return true;
     }
 
@@ -159,27 +159,27 @@ public:
             const char* averageTotalTemplate;
             if (handler->IsConsole())
             {
-                lineTemplate_u = "%s Reports: %u";
-                lineTemplate_s = "%s: %s";
+                lineTemplate_u = "{} Reports: {}";
+                lineTemplate_s = "{}: {}";
                 lineSeparator = "-----------------------------------------------------------------";
-                playerInformationTemplate = "Information about player %s";
-                ipAndLatencyTemplate = "IP Address: %s || Latency %u ms";
-                banAndReasonTemplate = "Ban by: %s || Ban Reason: %s";
-                averageTotalTemplate = "Average: %f || Total Reports: %u";
+                playerInformationTemplate = "Information about player {}";
+                ipAndLatencyTemplate = "IP Address: {} || Latency {} ms";
+                banAndReasonTemplate = "Ban by: {} || Ban Reason: {}";
+                averageTotalTemplate = "Average: {} || Total Reports: {}";
             }
             else
             {
-                lineTemplate_u = "|cffff0000%s Reports:|cffffff00 %u";
-                lineTemplate_s = "|cffff0000%s:|cffffff00 %s";
+                lineTemplate_u = "|cffff0000{} Reports:|cffffff00 {}";
+                lineTemplate_s = "|cffff0000{}:|cffffff00 {}";
                 lineSeparator = "|cFFFFA500-----------------------------------------------------------------";
-                playerInformationTemplate = "|cFF20B2AAInformation about player:|cffffff00 %s";
-                ipAndLatencyTemplate = "|cffff0000IP Address: |cffffff00%s |cffff0000Latency |cffffff00%u ms";
-                banAndReasonTemplate = "|cffff0000Ban by:|cffffff00 %s |cffff0000Ban Reason:|cffffff00 %s";
-                averageTotalTemplate = "|cffff0000Average: |cffffff00%f |cffff0000Total Reports:|cffffff00 %u";
+                playerInformationTemplate = "|cFF20B2AAInformation about player:|cffffff00 {}";
+                ipAndLatencyTemplate = "|cffff0000IP Address: |cffffff00{} |cffff0000Latency |cffffff00{} ms";
+                banAndReasonTemplate = "|cffff0000Ban by:|cffffff00 {} |cffff0000Ban Reason:|cffffff00 {}";
+                averageTotalTemplate = "|cffff0000Average: |cffffff00{} |cffff0000Total Reports:|cffffff00 {}";
             }
 
             handler->PSendSysMessage(lineSeparator);
-            handler->PSendSysMessage(playerInformationTemplate, player->GetName());
+            handler->PSendSysMessage(playerInformationTemplate, handler->playerLink(player->GetName()));
             handler->PSendSysMessage(ipAndLatencyTemplate, playerTarget->GetSession()->GetRemoteAddress(), latency);
 
             //                                                       0            1           2
