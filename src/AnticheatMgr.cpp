@@ -1011,7 +1011,7 @@ void AnticheatMgr::PatchJailAuras()
         spell->AuraInterruptFlags = 0;
         spell->Mechanic = 0;
         for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
-            spell->Effects[i].Mechanic = 0;
+            spell->Effects[i].Mechanic = MECHANIC_NONE;
     }
 }
 
